@@ -45,37 +45,62 @@ public class Node {
     int arrayIndex;
     String currentKey;
     Node parent;
-    // The attribute names and namespace prefixes in map order, so that the
-    // indexed accessors used by StAX consumers don't walk the maps on every
-    // call, which made reading all the attributes of an element quadratic
-    private Object[] attributeNames;
-    private Map indexedAttributes;
-    private Object[] namespacePrefixes;
-    private Map indexedNamespaces;
-    // The prefixes declared on this node for each namespace URI, and the
-    // sequences of prefixes in scope at this node for the URIs looked up, so
-    // that NamespaceContext lookups don't scan every declaration in scope
-    private Map prefixesByUri;
-    private Map indexedPrefixesByUri;
-    private int indexedPrefixesByUriSize;
-    private Map prefixesInScope;
-    private Map indexedPrefixesInScope;
-    private int indexedPrefixesInScopeSize;
-    // For a node created with Node(Node, JSONObject), as the BadgerFish writer
-    // creates them: the node at the bottom of its chain of parents and its depth
-    // in the chain, so that XsonNamespaceContext can check in constant time that
-    // the nodes of a stack are linked, and the nearest node in the chain that
-    // declares namespaces, kept for the version of the namespace declarations in
-    // the chain (on the root node) in which it was found, so that finding the
-    // prefixes in scope doesn't walk up the chain for every lookup
-    Node linkedRoot;
-    int linkedDepth = -1;
-    private int namespacesVersion;
-    // on the root, whether the namespace map of a node in the chain was given by
-    // a caller; then the nearest node declaring namespaces isn't kept
+    // The indexes and caches that most nodes never need are kept in an object
+    // created when first needed, and the chain for a node created with
+    // Node(Node, JSONObject), as the BadgerFish writer creates them, in one
+    // created only for such a node, so that they don't make every node bigger
+    private Caches caches;
+    Link link;
+    // whether the namespace map was given by a caller, which can change it
+    // without telling the node; on the root of a chain, whether that's so for
+    // a node in the chain, and then the nearest node declaring namespaces
+    // isn't kept
     private boolean namespacesSetByCaller;
-    private Node declaringNode;
-    private int declaringNodeVersion = -1;
+
+    private static final class Caches {
+        // The attribute names and namespace prefixes in map order, so that the
+        // indexed accessors used by StAX consumers don't walk the maps on every
+        // call, which made reading all the attributes of an element quadratic
+        Object[] attributeNames;
+        Map indexedAttributes;
+        Object[] namespacePrefixes;
+        Map indexedNamespaces;
+        // The prefixes declared on the node for each namespace URI, and the
+        // sequences of prefixes in scope at the node for the URIs looked up, so
+        // that NamespaceContext lookups don't scan every declaration in scope
+        Map prefixesByUri;
+        Map indexedPrefixesByUri;
+        int indexedPrefixesByUriSize;
+        Map prefixesInScope;
+        Map indexedPrefixesInScope;
+        int indexedPrefixesInScopeSize;
+    }
+
+    // The node at the bottom of a node's chain of parents and its depth in the
+    // chain, so that XsonNamespaceContext can check in constant time that the
+    // nodes of a stack are linked, and the nearest node in the chain that
+    // declares namespaces, kept for the version of the namespace declarations
+    // in the chain (on the root's link) in which it was found, so that finding
+    // the prefixes in scope doesn't walk up the chain for every lookup
+    static final class Link {
+        final Node root;
+        final int depth;
+        int namespacesVersion;
+        Node declaringNode;
+        int declaringNodeVersion = -1;
+
+        Link(Node root, int depth) {
+            this.root = root;
+            this.depth = depth;
+        }
+    }
+
+    private Caches caches() {
+        if (caches == null) {
+            caches = new Caches();
+        }
+        return caches;
+    }
     
     public Node(Node parent, String name, JSONObject object, Convention con) 
         throws JSONException, XMLStreamException {
@@ -117,18 +142,14 @@ public class Node {
         this(object);
         this.parent = parent;
         if (parent == null) {
-            linkedRoot = this;
-            linkedDepth = 0;
-        } else if (parent.linkedRoot != null) {
-            linkedRoot = parent.linkedRoot;
-            linkedDepth = parent.linkedDepth + 1;
+            link = new Link(this, 0);
+        } else if (parent.link != null) {
+            link = new Link(parent.link.root, parent.link.depth + 1);
         } else if (parent.parent == null) {
             // e.g. a node for an enclosing element, which a caller created: make
             // it the root of the chain, so that its namespace changes are seen
-            parent.linkedRoot = parent;
-            parent.linkedDepth = 0;
-            linkedRoot = parent;
-            linkedDepth = 1;
+            parent.link = new Link(parent, 0);
+            link = new Link(parent, 1);
         }
     }
 
@@ -177,8 +198,8 @@ public class Node {
         this.namespaces = namespaces;
         // the caller can change the map without telling the node
         namespacesSetByCaller = true;
-        if (linkedRoot != null) {
-            linkedRoot.namespacesSetByCaller = true;
+        if (link != null) {
+            link.root.namespacesSetByCaller = true;
         }
         namespacesChanged();
     }
@@ -189,11 +210,13 @@ public class Node {
     }
 
     private void namespacesChanged() {
-        namespacePrefixes = null;
-        prefixesByUri = null;
-        prefixesInScope = null;
-        if (linkedRoot != null) {
-            linkedRoot.namespacesVersion++;
+        if (caches != null) {
+            caches.namespacePrefixes = null;
+            caches.prefixesByUri = null;
+            caches.prefixesInScope = null;
+        }
+        if (link != null) {
+            link.root.link.namespacesVersion++;
         }
     }
 
@@ -216,7 +239,9 @@ public class Node {
         } else {
             attributes.put(AttributeName.of(name), value);
         }
-        attributeNames = null;
+        if (caches != null) {
+            caches.attributeNames = null;
+        }
     }
 
     /**
@@ -248,12 +273,13 @@ public class Node {
     // The maps are normally filled in before the node is read, but they're
     // exposed, so rebuild the arrays if a map has been replaced or resized
     private Object[] attributeNames() {
-        if (attributeNames == null || indexedAttributes != attributes
-            || attributeNames.length != attributes.size()) {
-            attributeNames = attributes.keySet().toArray();
-            indexedAttributes = attributes;
+        Caches c = caches();
+        if (c.attributeNames == null || c.indexedAttributes != attributes
+            || c.attributeNames.length != attributes.size()) {
+            c.attributeNames = attributes.keySet().toArray();
+            c.indexedAttributes = attributes;
         }
-        return attributeNames;
+        return c.attributeNames;
     }
 
     /**
@@ -268,7 +294,7 @@ public class Node {
         // as nothing is declared or redeclared in between; this and the sequences
         // don't recurse through the ancestors, as the nesting isn't limited
         Node node;
-        if (linkedRoot != null && !linkedRoot.namespacesSetByCaller) {
+        if (link != null && !link.root.namespacesSetByCaller) {
             node = declaringNode();
             if (node == null) {
                 return PrefixSequence.EMPTY;
@@ -294,8 +320,10 @@ public class Node {
         if (!namespaces.isEmpty()) {
             return this;
         }
-        int version = linkedRoot.namespacesVersion;
-        if (declaringNodeVersion != version) {
+        Link link = this.link;
+        Node root = link.root;
+        int version = root.link.namespacesVersion;
+        if (link.declaringNodeVersion != version) {
             Node found = null;
             Node stop = null;
             for (Node node = parent; node != null; node = node.parent) {
@@ -304,8 +332,9 @@ public class Node {
                     stop = node;
                     break;
                 }
-                if (node.linkedRoot == linkedRoot && node.declaringNodeVersion == version) {
-                    found = node.declaringNode;
+                Link l = node.link;
+                if (l != null && l.root == root && l.declaringNodeVersion == version) {
+                    found = l.declaringNode;
                     stop = node;
                     break;
                 }
@@ -313,26 +342,28 @@ public class Node {
             // keep it for the enclosing nodes passed, too, so that the next node
             // nested in them finds it from its parent, even if they had no lookups
             for (Node node = this; node != stop; node = node.parent) {
-                if (node.linkedRoot == linkedRoot) {
-                    node.declaringNode = found;
-                    node.declaringNodeVersion = version;
+                Link l = node.link;
+                if (l != null && l.root == root) {
+                    l.declaringNode = found;
+                    l.declaringNodeVersion = version;
                 }
             }
         }
-        return declaringNode;
+        return link.declaringNode;
     }
 
     private PrefixSequence declaringPrefixesInScope(String uri) {
-        if (prefixesInScope == null || indexedPrefixesInScope != namespaces
-            || indexedPrefixesInScopeSize != namespaces.size()) {
-            prefixesInScope = new HashMap(4);
-            indexedPrefixesInScope = namespaces;
-            indexedPrefixesInScopeSize = namespaces.size();
+        Caches c = caches();
+        if (c.prefixesInScope == null || c.indexedPrefixesInScope != namespaces
+            || c.indexedPrefixesInScopeSize != namespaces.size()) {
+            c.prefixesInScope = new HashMap(4);
+            c.indexedPrefixesInScope = namespaces;
+            c.indexedPrefixesInScopeSize = namespaces.size();
         }
-        PrefixSequence sequence = (PrefixSequence) prefixesInScope.get(uri);
+        PrefixSequence sequence = (PrefixSequence) c.prefixesInScope.get(uri);
         if (sequence == null) {
             sequence = new PrefixSequence(this, uri);
-            prefixesInScope.put(uri, sequence);
+            c.prefixesInScope.put(uri, sequence);
         }
         return sequence;
     }
@@ -355,11 +386,13 @@ public class Node {
             }
             return prefixes == null ? EMPTY_ITERATOR : prefixes.iterator();
         }
-        if (prefixesByUri == null || indexedPrefixesByUri != namespaces
-            || indexedPrefixesByUriSize != namespaces.size()) {
-            prefixesByUri = new HashMap();
-            indexedPrefixesByUri = namespaces;
-            indexedPrefixesByUriSize = namespaces.size();
+        Caches c = caches();
+        if (c.prefixesByUri == null || c.indexedPrefixesByUri != namespaces
+            || c.indexedPrefixesByUriSize != namespaces.size()) {
+            Map prefixesByUri = new HashMap();
+            c.prefixesByUri = prefixesByUri;
+            c.indexedPrefixesByUri = namespaces;
+            c.indexedPrefixesByUriSize = namespaces.size();
             for (Iterator itr = namespaces.entrySet().iterator(); itr.hasNext();) {
                 Map.Entry e = (Map.Entry) itr.next();
                 String value = e.getValue() == null ? "" : e.getValue().toString();
@@ -371,7 +404,7 @@ public class Node {
                 prefixes.add(e.getKey().toString());
             }
         }
-        ArrayList prefixes = (ArrayList) prefixesByUri.get(uri);
+        ArrayList prefixes = (ArrayList) c.prefixesByUri.get(uri);
         return prefixes == null ? EMPTY_ITERATOR : prefixes.iterator();
     }
 
@@ -581,12 +614,13 @@ public class Node {
     }
 
     private Object[] namespacePrefixes() {
-        if (namespacePrefixes == null || indexedNamespaces != namespaces
-            || namespacePrefixes.length != namespaces.size()) {
-            namespacePrefixes = namespaces.keySet().toArray();
-            indexedNamespaces = namespaces;
+        Caches c = caches();
+        if (c.namespacePrefixes == null || c.indexedNamespaces != namespaces
+            || c.namespacePrefixes.length != namespaces.size()) {
+            c.namespacePrefixes = namespaces.keySet().toArray();
+            c.indexedNamespaces = namespaces;
         }
-        return namespacePrefixes;
+        return c.namespacePrefixes;
     }
 
     public Iterator getKeys() {
