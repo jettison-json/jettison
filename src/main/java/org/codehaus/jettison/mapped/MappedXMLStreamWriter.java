@@ -260,9 +260,10 @@ public class MappedXMLStreamWriter extends AbstractXMLStreamWriter {
 	        }
 	        Object old = object.opt(property.getKey());
 	        try {
-	            // Use has() rather than checking old for null, as a null value is
-	            // stored as null when writeNullAsString is false
-	            if(object.has(property.getKey())) {
+	            // A null value is stored as null when writeNullAsString is false,
+	            // so a null from opt() doesn't mean there's no property: check
+	            // has() then, which spares the lookup for a repeated element
+	            if(old != null || object.has(property.getKey())) {
 	                JSONArray values;
 	                // Convert an existing property to an array
 	                // and append to the array
