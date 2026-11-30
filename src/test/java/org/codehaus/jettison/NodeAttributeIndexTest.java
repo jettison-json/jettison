@@ -104,6 +104,37 @@ public class NodeAttributeIndexTest extends TestCase {
         assertEquals("urn:r", node.getNamespaceURI(0));
     }
 
+    public void testAttributeIndexWithNamespaceLookups() throws Exception {
+        // the attribute index is kept on its own until another index or cache
+        // is needed, and must still follow the attributes after that
+        Node node = new Node(new JSONObject());
+        node.setAttribute(new QName("a"), "1");
+        node.setAttribute(new QName("b"), "2");
+        assertEquals(new QName("b"), node.getAttributeName(1));
+
+        node.setNamespace("p", "urn:p");
+        assertEquals("p", node.getNamespacePrefix(0));
+        assertEquals(new QName("b"), node.getAttributeName(1));
+        assertEquals("2", node.getAttributeValue(1));
+
+        node.setAttribute(new QName("c"), "3");
+        assertEquals(new QName("c"), node.getAttributeName(2));
+        assertEquals("3", node.getAttributeValue(2));
+        assertEquals("urn:p", node.getNamespaceURI(0));
+        try {
+            node.getAttributeName(3);
+            fail();
+        } catch (NoSuchElementException e) {
+            // expected
+        }
+
+        Map<QName, String> attributes = new LinkedHashMap<QName, String>();
+        attributes.put(new QName("d"), "4");
+        node.attributes = attributes;
+        assertEquals(new QName("d"), node.getAttributeName(0));
+        assertEquals("4", node.getAttributeValue(0));
+    }
+
     public void testIndexedAccessDoesNotWalkTheMapsOnEveryCall() throws Exception {
         Node node = new Node(new JSONObject());
         CountingMap attributes = new CountingMap();

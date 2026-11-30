@@ -50,8 +50,10 @@ public class Node {
     // The indexes and caches that most nodes never need are kept in an object
     // created when first needed, and the chain for a node created with
     // Node(Node, JSONObject), as the BadgerFish writer creates them, in one
-    // created only for such a node, so that they don't make every node bigger
-    private Caches caches;
+    // created only for such a node, so that they don't make every node bigger.
+    // When the attribute index is the only one needed, as it is for most
+    // elements read, the index itself is kept here, rather than in a Caches.
+    private Object caches;
     Link link;
     // whether the namespace map was given by a caller, which can change it
     // without telling the node; on the root of a chain, whether that's so for
@@ -62,9 +64,9 @@ public class Node {
     private static final class Caches {
         // The attribute names and namespace prefixes in map order, so that the
         // indexed accessors used by StAX consumers don't walk the maps on every
-        // call, which made reading all the attributes of an element quadratic
+        // call, which made reading all the attributes of an element quadratic;
+        // the attribute names are followed by the map they were taken from
         Object[] attributeNames;
-        Map indexedAttributes;
         Object[] namespacePrefixes;
         Map indexedNamespaces;
         // The prefixes declared on the node for each namespace URI, and the
@@ -98,10 +100,14 @@ public class Node {
     }
 
     private Caches caches() {
-        if (caches == null) {
-            caches = new Caches();
+        Object c = caches;
+        if (c instanceof Caches) {
+            return (Caches) c;
         }
-        return caches;
+        Caches created = new Caches();
+        created.attributeNames = (Object[]) c;
+        caches = created;
+        return created;
     }
     
     public Node(Node parent, String name, JSONObject object, Convention con) 
@@ -212,10 +218,11 @@ public class Node {
     }
 
     private void namespacesChanged() {
-        if (caches != null) {
-            caches.namespacePrefixes = null;
-            caches.prefixesByUri = null;
-            caches.prefixesInScope = null;
+        if (caches instanceof Caches) {
+            Caches c = (Caches) caches;
+            c.namespacePrefixes = null;
+            c.prefixesByUri = null;
+            c.prefixesInScope = null;
         }
         if (link != null) {
             link.root.link.namespacesVersion++;
@@ -241,8 +248,10 @@ public class Node {
         } else {
             attributes.put(AttributeName.of(name), value);
         }
-        if (caches != null) {
-            caches.attributeNames = null;
+        if (caches instanceof Caches) {
+            ((Caches) caches).attributeNames = null;
+        } else {
+            caches = null;
         }
     }
 
@@ -256,7 +265,7 @@ public class Node {
             return null;
         }
         Object[] names = attributeNames();
-        if (index >= names.length) {
+        if (index >= names.length - 1) {
             throw new NoSuchElementException();
         }
         return (QName) names[index];
@@ -275,13 +284,23 @@ public class Node {
     // The maps are normally filled in before the node is read, but they're
     // exposed, so rebuild the arrays if a map has been replaced or resized
     private Object[] attributeNames() {
-        Caches c = caches();
-        if (c.attributeNames == null || c.indexedAttributes != attributes
-            || c.attributeNames.length != attributes.size()) {
-            c.attributeNames = attributes.keySet().toArray();
-            c.indexedAttributes = attributes;
+        Object c = caches;
+        Object[] names = c instanceof Caches ? ((Caches) c).attributeNames : (Object[]) c;
+        int size = attributes.size();
+        if (names == null || names.length != size + 1 || names[size] != attributes) {
+            names = new Object[size + 1];
+            int i = 0;
+            for (Iterator itr = attributes.keySet().iterator(); itr.hasNext() && i < size;) {
+                names[i++] = itr.next();
+            }
+            names[size] = attributes;
+            if (c instanceof Caches) {
+                ((Caches) c).attributeNames = names;
+            } else {
+                caches = names;
+            }
         }
-        return c.attributeNames;
+        return names;
     }
 
     /**
