@@ -813,7 +813,7 @@ public class JSONTokener {
             sb.append("\\t");
             break;
         default:
-            if (Character.isISOControl(c) || c == ' ' || c == ' ') {
+            if (Character.isISOControl(c) || c == '\u2028' || c == '\u2029') {
                 String hex = Integer.toHexString(c);
                 sb.append("\\u");
                 for (int i = hex.length(); i < 4; i++) {
