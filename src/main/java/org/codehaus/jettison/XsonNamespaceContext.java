@@ -103,15 +103,20 @@ public class XsonNamespaceContext implements NamespaceContext {
      * subclass, return null.
      */
     private Node linkedTop() {
-        Node below = null;
-        for (int i = 0; i < nodes.size(); i++) {
-            Object node = nodes.get(i);
-            if (!(node instanceof Node) || ((Node) node).parent != below) {
-                return null;
-            }
-            below = (Node) node;
+        int size = nodes.size();
+        if (size == 0 || !(nodes.get(size - 1) instanceof Node)) {
+            return null;
         }
-        return below;
+        // The nodes are linked if the top node's chain of parents is as deep as
+        // the stack, from the node at the bottom, which has no parent, and the
+        // node below the top is its parent. Checking each node of the stack made
+        // each lookup take time proportional to the depth.
+        Node top = (Node) nodes.get(size - 1);
+        if (top.linkedRoot == null || top.linkedDepth != size - 1 || nodes.get(0) != top.linkedRoot
+            || (size > 1 && nodes.get(size - 2) != top.parent)) {
+            return null;
+        }
+        return top;
     }
 
     private static final class PrefixIterator implements Iterator {
