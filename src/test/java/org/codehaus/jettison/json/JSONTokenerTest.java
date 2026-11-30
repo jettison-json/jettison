@@ -197,4 +197,91 @@ public class JSONTokenerTest extends TestCase {
             }
         }
     }
+
+    public void testIntegerConversions() throws Exception {
+        assertConverts(false, "0", Integer.valueOf(0));
+        assertConverts(false, "-0", Integer.valueOf(0));
+        assertConverts(false, "+12", Integer.valueOf(12));
+        assertConverts(false, "007", Integer.valueOf(7));
+        assertConverts(false, "2147483647", Integer.valueOf(Integer.MAX_VALUE));
+        assertConverts(false, "-2147483648", Integer.valueOf(Integer.MIN_VALUE));
+        assertConverts(false, "2147483648", Long.valueOf(2147483648L));
+        assertConverts(false, "-2147483649", Long.valueOf(-2147483649L));
+        assertConverts(false, "9223372036854775807", Long.valueOf(Long.MAX_VALUE));
+        assertConverts(false, "-9223372036854775808", Long.valueOf(Long.MIN_VALUE));
+        assertConverts(false, "0009223372036854775807", Long.valueOf(Long.MAX_VALUE));
+        // too large for a long
+        assertConverts(false, "9223372036854775808", Double.valueOf("9223372036854775808"));
+        assertConverts(true, "-9223372036854775809", new BigDecimal("-9223372036854775809"));
+        // Integer.parseInt reads any Unicode digits
+        assertConverts(false, "1\u0663", Integer.valueOf(13));
+    }
+
+    public void testDecimalConversions() throws Exception {
+        assertConverts(false, "1.5", Double.valueOf(1.5));
+        assertConverts(false, ".5", Double.valueOf(0.5));
+        assertConverts(false, "-5.", Double.valueOf(-5.0));
+        assertConverts(false, "1e5", Double.valueOf(1e5));
+        assertConverts(false, "+1.5E-3", Double.valueOf(1.5e-3));
+        assertConverts(false, "1e999", Double.valueOf(Double.POSITIVE_INFINITY));
+        // forms Double.valueOf accepts
+        assertConverts(false, "1.5f", Double.valueOf(1.5));
+        assertConverts(false, "2d", Double.valueOf(2));
+        assertConverts(false, "0x1p3", Double.valueOf(8));
+        assertConverts(false, "-0X.8P1", Double.valueOf(-1));
+        assertConverts(false, "-Infinity", Double.valueOf(Double.NEGATIVE_INFINITY));
+        assertConverts(false, "+NaN", Double.valueOf(Double.NaN));
+        // forms BigDecimal accepts
+        assertConverts(true, "1.5", new BigDecimal("1.5"));
+        assertConverts(true, "-.5e+3", new BigDecimal("-.5e+3"));
+        assertConverts(true, "1e2147483647", new BigDecimal("1e2147483647"));
+        assertConverts(true, "1.\u06635", new BigDecimal("1.35"));
+    }
+
+    public void testTextNotConverted() throws Exception {
+        String[] texts = {"1a", "2021-01-01", "1.2.3", "1e", "1e+", "--1", "+", ".", "1 2",
+            "0x1", "0x1.8", "1.5ff", "-NaNx", "1\u0663.5"};
+        for (int i = 0; i < texts.length; i++) {
+            assertConverts(false, texts[i], texts[i]);
+        }
+        String[] bigTexts = {"1.5f", "0x1p3", "-Infinity", "+NaN", "1e9999999999", "1e-2147483649", "1a"};
+        for (int i = 0; i < bigTexts.length; i++) {
+            assertConverts(true, bigTexts[i], bigTexts[i]);
+        }
+    }
+
+    public void testNumbersInDeeplyNestedArrays() throws Exception {
+        // Each number other than an int used to be converted by catching an
+        // exception, which takes time proportional to the depth of the stack
+        int depth = 490;
+        int count = 50000;
+        StringBuilder json = new StringBuilder();
+        for (int i = 0; i < depth; i++) {
+            json.append('[');
+        }
+        for (int i = 0; i < count; i++) {
+            json.append(i > 0 ? "," : "").append(i % 3 == 0 ? "1.5" : i % 3 == 1 ? "12345678901" : "1a");
+        }
+        for (int i = 0; i < depth; i++) {
+            json.append(']');
+        }
+        JSONArray array = new JSONArray(json.toString());
+        for (int i = 1; i < depth; i++) {
+            array = array.getJSONArray(0);
+        }
+        assertEquals(count, array.length());
+        assertEquals(Double.valueOf(1.5), array.get(0));
+        assertEquals(Long.valueOf(12345678901L), array.get(1));
+        assertEquals("1a", array.get(2));
+    }
+
+    private static void assertConverts(final boolean bigDecimal, String text, Object expected) throws Exception {
+        Object value = new JSONTokener(text) {
+            {
+                this.useBigDecimal = bigDecimal;
+            }
+        }.nextValue();
+        assertEquals(text, expected.getClass(), value.getClass());
+        assertEquals(text, expected, value);
+    }
 }
