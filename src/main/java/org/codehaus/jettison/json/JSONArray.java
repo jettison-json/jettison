@@ -1094,7 +1094,7 @@ public class JSONArray implements Serializable {
                 if (b) {
                     writer.write(',');
                 }
-                Object v = JSONObject.wrapJavaArray(this.myArrayList.get(i));
+                Object v = JSONObject.wrapJavaArray(this.myArrayList.get(i), escapeForwardSlashAlways);
                 if (v instanceof JSONObject) {
                     ((JSONObject)v).write(writer, depth + 1);
                 } else if (v instanceof JSONArray) {

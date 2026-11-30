@@ -1434,8 +1434,10 @@ public class JSONObject implements Serializable {
      * Convert a Java array (e.g. String[] or int[]) into a JSONArray so that it is
      * serialized as a JSON array rather than via its toString() method. Other values
      * are returned unchanged.
+     * @param escapeForwardSlash whether the JSONArray escapes forward slashes, as
+     *  the object or array holding the Java array does
      */
-    static Object wrapJavaArray(Object value) throws JSONException {
+    static Object wrapJavaArray(Object value, boolean escapeForwardSlash) throws JSONException {
         if (value == null || !value.getClass().isArray()) {
             return value;
         }
@@ -1444,7 +1446,9 @@ public class JSONObject implements Serializable {
         for (int i = 0; i < length; i++) {
             list.add(Array.get(value, i));
         }
-        return new JSONArray(list);
+        JSONArray array = new JSONArray(list);
+        array.setEscapeForwardSlashAlways(escapeForwardSlash);
+        return array;
     }
 
 
@@ -1484,7 +1488,7 @@ public class JSONObject implements Serializable {
         if (value == null || value.equals(null)) {
             return "null";
         }
-        value = wrapJavaArray(value);
+        value = wrapJavaArray(value, escapeForwardSlash);
         if (value instanceof JSONString) {
             String o;
             try {
@@ -1567,7 +1571,7 @@ public class JSONObject implements Serializable {
         if (value == null || value.equals(null)) {
             return "null";
         }
-        value = wrapJavaArray(value);
+        value = wrapJavaArray(value, escapeForwardSlash);
         try {
             if (value instanceof JSONString) {
                 return ((JSONString)value).toJSONString();
@@ -1689,7 +1693,7 @@ public class JSONObject implements Serializable {
             Iterator keys = keys();
             while (keys.hasNext()) {
                 String k = keys.next().toString();
-                Object v = wrapJavaArray(this.myHashMap.get(k));
+                Object v = wrapJavaArray(this.myHashMap.get(k), escapeForwardSlashAlways);
 
                 boolean mayBeDropSimpleElement = false;
                 if (!dropObjectKeyName) {
