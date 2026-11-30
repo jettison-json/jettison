@@ -546,4 +546,46 @@ public class BadgerFishXMLStreamReaderTest extends TestCase {
         assertEquals("CDATA", reader.getAttributeType(0));
         assertEquals("CDATA", reader.getAttributeType(1));
     }
+
+    public void testArrayWithLongKey() throws Exception {
+        // The name of each item used to be created again from the key of the
+        // array, which took time proportional to the length of the key
+        StringBuilder key = new StringBuilder("p:");
+        while (key.length() < 100000) {
+            key.append('k');
+        }
+        int count = 50000;
+        StringBuilder json = new StringBuilder("{\"root\":{\"@xmlns\":{\"p\":\"urn:p\"},\"")
+            .append(key).append("\":[");
+        for (int i = 0; i < count; i++) {
+            json.append(i > 0 ? "," : "").append("{\"$\":\"t\"}");
+        }
+        json.append("]}}");
+        XMLStreamReader reader = new BadgerFishXMLInputFactory().createXMLStreamReader(new StringReader(json.toString()));
+        String local = key.substring(2);
+        int items = 0;
+        while (reader.hasNext()) {
+            if (reader.next() == XMLStreamReader.START_ELEMENT && reader.getLocalName().equals(local)) {
+                assertEquals("urn:p", reader.getNamespaceURI());
+                items++;
+            }
+        }
+        assertEquals(count, items);
+    }
+
+    public void testArrayItemsDeclaringNamespaces() throws Exception {
+        // an item declaring the prefix or the default namespace of its name has
+        // another name than the other items
+        XMLStreamReader reader = new BadgerFishXMLInputFactory().createXMLStreamReader(new StringReader(
+            "{\"root\":{\"@xmlns\":{\"p\":\"urn:1\",\"$\":\"urn:d\"},"
+            + "\"p:a\":[{},{\"@xmlns\":{\"p\":\"urn:2\"}},{}],"
+            + "\"b\":[{},{\"@xmlns\":{\"$\":\"urn:e\"}},{}]}}"));
+        StringBuilder names = new StringBuilder();
+        while (reader.hasNext()) {
+            if (reader.next() == XMLStreamReader.START_ELEMENT) {
+                names.append(reader.getName()).append(' ');
+            }
+        }
+        assertEquals("{urn:d}root {urn:1}a {urn:2}a {urn:1}a {urn:d}b {urn:e}b {urn:d}b ", names.toString());
+    }
 }

@@ -27,6 +27,9 @@ import org.codehaus.jettison.util.FastStack;
 
 public class BadgerFishXMLStreamReader extends AbstractXMLStreamReader {
     private static final BadgerFishConvention CONVENTION = new BadgerFishConvention();
+    // the convention for the items of arrays, which gives an item the name of
+    // the previous item rather than creating it again from the key
+    private final ArrayItemConvention itemConvention = new ArrayItemConvention(CONVENTION, true);
     private FastStack nodes;
     private String currentText;
     
@@ -64,7 +67,7 @@ public class BadgerFishXMLStreamReader extends AbstractXMLStreamReader {
                         // move on before processing the item, so it can't be read again
                         arrayNode.setArrayIndex(idx + 1);
                         checkNotNestedArray(arrayNode.getCurrentKey(), o);
-                        producedEvent = processKey(arrayNode.getCurrentKey(), o);
+                        producedEvent = processKey(arrayNode.getCurrentKey(), o, true);
                     } catch (JSONException e) {
                         throw new XMLStreamException(e);
                     }
@@ -91,7 +94,7 @@ public class BadgerFishXMLStreamReader extends AbstractXMLStreamReader {
             
             Object newObj = node.getObject().get(nextKey);
             
-            return processKey(nextKey, newObj);
+            return processKey(nextKey, newObj, false);
         } catch (JSONException e) {
             throw new XMLStreamException(e);
         }
@@ -99,9 +102,10 @@ public class BadgerFishXMLStreamReader extends AbstractXMLStreamReader {
 
     /**
      * Process the value of a key, setting the next event.
+     * @param arrayItem whether the value is an item of an array
      * @return false if the value is an empty array, which produces no event
      */
-    private boolean processKey(String nextKey, Object newObj) throws JSONException, XMLStreamException {
+    private boolean processKey(String nextKey, Object newObj, boolean arrayItem) throws JSONException, XMLStreamException {
         if (nextKey.equals("$")) {
             event = CHARACTERS;
             if (newObj instanceof JSONArray) {
@@ -116,7 +120,8 @@ public class BadgerFishXMLStreamReader extends AbstractXMLStreamReader {
             }
             return true;
         } else if (newObj instanceof JSONObject) {
-            node = new Node((Node)nodes.peek(), nextKey, (JSONObject) newObj, CONVENTION);
+            node = new Node((Node)nodes.peek(), nextKey, (JSONObject) newObj,
+                arrayItem ? itemConvention : CONVENTION);
             nodes.push(node);
             event = START_ELEMENT;
             return true;
@@ -134,7 +139,7 @@ public class BadgerFishXMLStreamReader extends AbstractXMLStreamReader {
             node.setArrayIndex(1);
             node.setCurrentKey(nextKey);
             
-            return processKey(nextKey, arr.get(0));
+            return processKey(nextKey, arr.get(0), true);
         }
         else {
             throw new JSONException("Element [" + nextKey + "] did not contain object, array or text content.");

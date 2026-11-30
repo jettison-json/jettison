@@ -32,6 +32,8 @@ public class MappedXMLStreamReader extends AbstractXMLStreamReader {
     private FastStack nodes;
     private String currentValue;
     private MappedNamespaceConvention convention;
+    // the convention for the items of arrays
+    private ArrayItemConvention itemConvention;
     private String valueKey = "$";
     private NamespaceContext ctx;
     private int popArrayNodes;
@@ -56,6 +58,8 @@ public class MappedXMLStreamReader extends AbstractXMLStreamReader {
         String rootName = (String) obj.keys().next();
 
         this.convention = con;
+        // the name MappedNamespaceConvention creates for a key doesn't depend on the node
+        this.itemConvention = new ArrayItemConvention(con, con.getClass() != MappedNamespaceConvention.class);
         this.nodes = new FastStack();
         this.ctx = con;
         Object top = obj.get(rootName);
@@ -151,6 +155,7 @@ public class MappedXMLStreamReader extends AbstractXMLStreamReader {
             while (true) {
                 Object newObj = null;
                 String nextKey = null;
+                Convention con = convention;
                 if (node.getArray() != null) {
                     int index = node.getArrayIndex();
                     if (index >= node.getArray().length()) {
@@ -182,11 +187,18 @@ public class MappedXMLStreamReader extends AbstractXMLStreamReader {
                         return;
                     }
                     newObj = node.getArray().get(index++);
-                    nextKey = node.getName().getLocalPart();
-                    if (!"".equals(node.getName().getNamespaceURI())) {
-                        nextKey = this.convention.getPrefix(node.getName().getNamespaceURI())
-                                + this.getConvention().getNamespaceSeparator() + nextKey;
+                    // the key of the items, made once for the array, as it takes
+                    // time proportional to the length of the key
+                    nextKey = node.getCurrentKey();
+                    if (nextKey == null) {
+                        nextKey = node.getName().getLocalPart();
+                        if (!"".equals(node.getName().getNamespaceURI())) {
+                            nextKey = this.convention.getPrefix(node.getName().getNamespaceURI())
+                                    + this.getConvention().getNamespaceSeparator() + nextKey;
+                        }
+                        node.setCurrentKey(nextKey);
                     }
+                    con = itemConvention;
                     node.setArrayIndex(index);
                 } else {
                     if (node.getKeys() == null || !node.getKeys().hasNext()) {
@@ -196,7 +208,7 @@ public class MappedXMLStreamReader extends AbstractXMLStreamReader {
                     newObj = node.getObject().get(nextKey);
                 }
                 if (newObj instanceof String) {
-                    node = new Node(nextKey, convention);
+                    node = new Node(nextKey, con);
                     nodes.push(node);
                     currentValue = (String) newObj;
                     event = START_ELEMENT;
@@ -208,7 +220,7 @@ public class MappedXMLStreamReader extends AbstractXMLStreamReader {
                         // parts were joined into a single string
                         String text = joinText(array);
                         if (text != null) {
-                            node = new Node(nextKey, convention);
+                            node = new Node(nextKey, con);
                             nodes.push(node);
                             currentValue = text;
                             event = START_ELEMENT;
@@ -218,7 +230,7 @@ public class MappedXMLStreamReader extends AbstractXMLStreamReader {
                         array = new JSONArray();
                     }
                     if (!processUniformArrayIfPossible(nextKey, array)) {
-                        node = new Node(nextKey, convention);
+                        node = new Node(nextKey, con);
                         node.setArray(array);
                         node.setArrayIndex(0);
                         nodes.push(node);
@@ -226,12 +238,12 @@ public class MappedXMLStreamReader extends AbstractXMLStreamReader {
                     }
                     return;
                 } else if (newObj instanceof JSONObject) {
-                    node = new Node(peekNode(), nextKey, (JSONObject) newObj, convention);
+                    node = new Node(peekNode(), nextKey, (JSONObject) newObj, con);
                     nodes.push(node);
                     event = START_ELEMENT;
                     return;
                 } else {
-                    node = new Node(nextKey, convention);
+                    node = new Node(nextKey, con);
                     nodes.push(node);
                     currentValue = JSONObject.NULL.equals(newObj) ? null : newObj.toString();
                     event = START_ELEMENT;

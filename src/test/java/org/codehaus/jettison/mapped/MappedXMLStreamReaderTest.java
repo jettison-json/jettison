@@ -1115,6 +1115,51 @@ public class MappedXMLStreamReaderTest extends TestCase {
         return sizes;
     }
 
+    public void testArrayWithLongKey() throws Exception {
+        // The name of each item used to be created again from the key of the
+        // array, which took time proportional to the length of the key
+        StringBuilder key = new StringBuilder("x.");
+        while (key.length() < 100000) {
+            key.append('k');
+        }
+        int count = 50000;
+        StringBuilder json = new StringBuilder("{\"root\":{\"").append(key).append("\":[");
+        for (int i = 0; i < count; i++) {
+            json.append(i > 0 ? "," : "").append(i % 2 == 0 ? "1" : "{\"b\":2}");
+        }
+        json.append("]}}");
+        Map<String, String> namespaces = new HashMap<String, String>();
+        namespaces.put("urn:x", "x");
+        XMLStreamReader reader = new MappedXMLInputFactory(new Configuration(namespaces))
+            .createXMLStreamReader(new StringReader(json.toString()));
+        String local = key.substring(2);
+        int items = 0;
+        while (reader.hasNext()) {
+            if (reader.next() == XMLStreamConstants.START_ELEMENT && reader.getLocalName().equals(local)) {
+                assertEquals("urn:x", reader.getNamespaceURI());
+                items++;
+            }
+        }
+        assertEquals(count, items);
+    }
+
+    public void testArrayItemNames() throws Exception {
+        Map<String, String> namespaces = new HashMap<String, String>();
+        namespaces.put("urn:x", "x");
+        XMLStreamReader reader = new MappedXMLInputFactory(new Configuration(namespaces))
+            .createXMLStreamReader(new StringReader(
+                "{\"root\":{\"x.a\":[1,{\"x.b\":2},[3,4]],\"a\":[5,6],\"y.c\":[7]}}"));
+        List<QName> names = new ArrayList<QName>();
+        while (reader.hasNext()) {
+            if (reader.next() == XMLStreamConstants.START_ELEMENT) {
+                names.add(reader.getName());
+            }
+        }
+        QName xa = new QName("urn:x", "a");
+        assertEquals(Arrays.asList(new QName("root"), xa, xa, new QName("urn:x", "b"), xa, xa,
+            new QName("a"), new QName("a"), new QName("y.c")), names);
+    }
+
     private static String readEvents(MappedXMLInputFactory factory, String json) throws Exception {
         XMLStreamReader reader = factory.createXMLStreamReader(new StringReader(json));
         StringBuilder sb = new StringBuilder();
