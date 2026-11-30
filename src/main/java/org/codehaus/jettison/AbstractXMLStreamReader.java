@@ -24,9 +24,62 @@ import javax.xml.stream.Location;
 import javax.xml.stream.XMLStreamException;
 import javax.xml.stream.XMLStreamReader;
 
+import org.codehaus.jettison.json.JSONException;
+import org.codehaus.jettison.json.JSONObject;
+
 public abstract class AbstractXMLStreamReader implements XMLStreamReader {
     protected int event;
     protected Node node;
+
+    /**
+     * A convention for the elements of the items of an array, which have the
+     * key of the array as their name. It keeps the name it last created, and
+     * gives it again for the same key, rather than creating it again from the
+     * key for each item: that takes time proportional to the length of the key,
+     * which made reading an array with a long key quadratic. The convention
+     * delegates to the reader's convention, which is shared, so a reader has
+     * its own.
+     */
+    protected static final class ArrayItemConvention implements Convention {
+        private final Convention convention;
+        private final boolean nameDependsOnNode;
+        private String key;
+        private Node parent;
+        private QName name;
+
+        /**
+         * @param convention the convention of the reader
+         * @param nameDependsOnNode whether the name the convention creates for a
+         *  key depends on the namespace declarations in scope at the node; if
+         *  so, a name is only given again to a node with the same parent, which
+         *  declares no namespaces itself
+         */
+        public ArrayItemConvention(Convention convention, boolean nameDependsOnNode) {
+            this.convention = convention;
+            this.nameDependsOnNode = nameDependsOnNode;
+        }
+
+        public void processAttributesAndNamespaces(Node n, JSONObject object)
+            throws JSONException, XMLStreamException {
+            convention.processAttributesAndNamespaces(n, object);
+        }
+
+        public QName createQName(String key, Node node) throws XMLStreamException {
+            boolean reusable = !nameDependsOnNode
+                || (node.namespaces == null || node.namespaces.isEmpty());
+            if (reusable && key == this.key && name != null
+                && (!nameDependsOnNode || node.parent == parent)) {
+                return name;
+            }
+            QName result = convention.createQName(key, node);
+            if (reusable) {
+                this.key = key;
+                this.parent = node.parent;
+                this.name = result;
+            }
+            return result;
+        }
+    }
     
     public boolean isAttributeSpecified(int index) {
         return false;
