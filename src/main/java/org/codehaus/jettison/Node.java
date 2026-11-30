@@ -297,18 +297,27 @@ public class Node {
         int version = linkedRoot.namespacesVersion;
         if (declaringNodeVersion != version) {
             Node found = null;
+            Node stop = null;
             for (Node node = parent; node != null; node = node.parent) {
                 if (!node.namespaces.isEmpty()) {
                     found = node;
+                    stop = node;
                     break;
                 }
                 if (node.linkedRoot == linkedRoot && node.declaringNodeVersion == version) {
                     found = node.declaringNode;
+                    stop = node;
                     break;
                 }
             }
-            declaringNode = found;
-            declaringNodeVersion = version;
+            // keep it for the enclosing nodes passed, too, so that the next node
+            // nested in them finds it from its parent, even if they had no lookups
+            for (Node node = this; node != stop; node = node.parent) {
+                if (node.linkedRoot == linkedRoot) {
+                    node.declaringNode = found;
+                    node.declaringNodeVersion = version;
+                }
+            }
         }
         return declaringNode;
     }

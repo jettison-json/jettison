@@ -501,6 +501,25 @@ public class BadgerFishXMLStreamWriterTest extends TestCase {
         assertEquals("p", writer.getPrefix("urn:p"));
     }
 
+    public void testNamespacedAttributesUnderDeeplyNestedElementsWithoutAttributes() throws Exception {
+        // The node declaring the namespaces used to be found again from each new
+        // element, past enclosing elements that hadn't looked it up themselves
+        int depth = 20000;
+        int count = 50000;
+        AbstractXMLStreamWriter writer = new BadgerFishXMLStreamWriter(new StringWriter());
+        writer.writeStartElement("root");
+        writer.writeNamespace("p", "urn:p");
+        for (int i = 0; i < depth; i++) {
+            writer.writeStartElement("d");
+        }
+        for (int i = 0; i < count; i++) {
+            writer.writeStartElement("e");
+            writer.writeAttribute("urn:p", "a", "v");
+            writer.writeEndElement();
+        }
+        assertEquals("p", writer.getPrefix("urn:p"));
+    }
+
     public void testNamespaceDeclaredOnEnclosingElementLater() throws Exception {
         // a declaration on a node below the top of the stack is seen by the
         // elements above it, which keep the node declaring their namespaces
