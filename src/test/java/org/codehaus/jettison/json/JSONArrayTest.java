@@ -264,6 +264,19 @@ public class JSONArrayTest extends TestCase {
         assertEquals(expected, new JSONArray(array.toString(2)).toString());
     }
 
+    public void testJavaArrayValuesEscapeForwardSlashesAsTheArray() throws Exception {
+        JSONArray array = new JSONArray();
+        array.setEscapeForwardSlashAlways(false);
+        array.put("x/y");
+        array.put(new String[] {"x/y"});
+        String expected = "[\"x/y\",[\"x/y\"]]";
+        assertEquals(expected, array.toString());
+        StringWriter writer = new StringWriter();
+        array.write(writer);
+        assertEquals(expected, writer.toString());
+        assertEquals("[\n  \"x/y\",\n  [\"x/y\"]\n]", array.toString(2));
+    }
+
     // https://github.com/jettison-json/jettison/issues/46
     public void testLeadingByteOrderMark() throws JSONException {
         assertEquals("[1,2]", new JSONArray("\uFEFF[1,2]").toString());

@@ -676,6 +676,25 @@ public class JSONObjectTest extends TestCase {
         assertEquals(expected, new JSONObject(obj.toString(2)).toString());
     }
 
+    public void testJavaArrayValuesEscapeForwardSlashesAsTheObject() throws Exception {
+        JSONObject obj = new JSONObject();
+        obj.setEscapeForwardSlashAlways(false);
+        obj.put("s", "x/y");
+        obj.put("array", new String[] {"x/y"});
+        obj.put("nested", new Object[] {new String[] {"a/b"}});
+        String expected = "{\"s\":\"x/y\",\"array\":[\"x/y\"],\"nested\":[[\"a/b\"]]}";
+        assertEquals(expected, obj.toString());
+        StringWriter writer = new StringWriter();
+        obj.write(writer);
+        assertEquals(expected, writer.toString());
+        assertEquals("{\n  \"s\": \"x/y\",\n  \"array\": [\"x/y\"],\n  \"nested\": [[\"a/b\"]]\n}",
+            obj.toString(2));
+
+        // forward slashes are escaped by default
+        obj = new JSONObject().put("array", new String[] {"x/y"});
+        assertEquals("{\"array\":[\"x\\/y\"]}", obj.toString());
+    }
+
     public void testSelfReferencingJavaArray() throws Exception {
         Object[] array = new Object[1];
         array[0] = array;
