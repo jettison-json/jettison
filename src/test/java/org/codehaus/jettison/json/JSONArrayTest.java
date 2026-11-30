@@ -344,4 +344,13 @@ public class JSONArrayTest extends TestCase {
         assertEquals(Long.MIN_VALUE, array.getLong(4));
         assertEquals(Integer.MIN_VALUE, array.getInt(4));
     }
+
+    public void testGetIntTruncatesBigDecimalFractions() throws Exception {
+        JSONArray array = new JSONArray();
+        array.put(new BigDecimal("0.99999999999999999999"));
+        array.put(new BigDecimal("-123456789.9999999999"));
+        assertEquals(0, array.getInt(0));
+        assertEquals(-123456789, array.getInt(1));
+        assertEquals(-123456789, array.optInt(1, 7));
+    }
 }
