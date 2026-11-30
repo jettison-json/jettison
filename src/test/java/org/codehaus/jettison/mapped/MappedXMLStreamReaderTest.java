@@ -1200,7 +1200,7 @@ public class MappedXMLStreamReaderTest extends TestCase {
         assertElementText(reader, "c", "one");
         assertElementText(reader, "c", "two");
         // an empty element and an empty string
-        assertElementText(reader, "d", null);
+        assertElementText(reader, "d", "");
         assertElementText(reader, "e", "");
         // a JSON null
         assertElementText(reader, "f", null);
@@ -1216,6 +1216,32 @@ public class MappedXMLStreamReaderTest extends TestCase {
         assertEquals(text, reader.getElementText());
         assertEquals(XMLStreamReader.END_ELEMENT, reader.getEventType());
         assertEquals(name, reader.getLocalName());
+    }
+
+    public void testGetElementTextOfEmptyElements() throws Exception {
+        // an element with no text has the empty string as its text, but a JSON
+        // null value is read as null, also in an array
+        JSONObject obj = new JSONObject("{\"root\":{\"a\":{},\"b\":{\"@x\":\"1\"},\"c\":null,"
+            + "\"d\":[null,{},\"t\"],\"e\":{}}}");
+        XMLStreamReader reader = new MappedXMLStreamReader(obj, new MappedNamespaceConvention(standard()));
+        assertEquals(XMLStreamReader.START_ELEMENT, reader.next());
+        assertElementText(reader, "a", "");
+        assertElementText(reader, "b", "");
+        assertElementText(reader, "c", null);
+        assertElementText(reader, "d", null);
+        assertElementText(reader, "d", "");
+        assertElementText(reader, "d", "t");
+        assertElementText(reader, "e", "");
+
+        // and the root element
+        reader = new MappedXMLStreamReader(new JSONObject("{\"root\":null}"),
+            new MappedNamespaceConvention(standard()));
+        assertEquals(XMLStreamReader.START_ELEMENT, reader.next());
+        assertNull(reader.getElementText());
+        reader = new MappedXMLStreamReader(new JSONObject("{\"root\":{}}"),
+            new MappedNamespaceConvention(standard()));
+        assertEquals(XMLStreamReader.START_ELEMENT, reader.next());
+        assertEquals("", reader.getElementText());
     }
 
     public void testGetElementTextNullString() throws Exception {

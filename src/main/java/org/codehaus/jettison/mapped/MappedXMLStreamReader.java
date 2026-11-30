@@ -31,6 +31,9 @@ import org.codehaus.jettison.util.FastStack;
 public class MappedXMLStreamReader extends AbstractXMLStreamReader {
     private FastStack nodes;
     private String currentValue;
+    // the node of the last element read from a JSON null value, whose text
+    // getElementText() returns as null rather than as an empty string
+    private Node nullValueNode;
     private MappedNamespaceConvention convention;
     // the convention for the items of arrays
     private ArrayItemConvention itemConvention;
@@ -82,6 +85,9 @@ public class MappedXMLStreamReader extends AbstractXMLStreamReader {
                 currentValue = "";
             } else {
                 currentValue = JSONObject.NULL.equals(top) ? null : top.toString();
+                if (currentValue == null) {
+                    nullValueNode = node;
+                }
             }
         }
         rootNode = node;
@@ -246,6 +252,9 @@ public class MappedXMLStreamReader extends AbstractXMLStreamReader {
                     node = new Node(nextKey, con);
                     nodes.push(node);
                     currentValue = JSONObject.NULL.equals(newObj) ? null : newObj.toString();
+                    if (currentValue == null) {
+                        nullValueNode = node;
+                    }
                     event = START_ELEMENT;
                     return;
                 }
@@ -398,7 +407,9 @@ public class MappedXMLStreamReader extends AbstractXMLStreamReader {
      * Read the text content of a text-only element, as specified by
      * {@link javax.xml.stream.XMLStreamReader#getElementText()} if enabled: the reader
      * must be positioned on a START_ELEMENT, and is left on the corresponding END_ELEMENT.
-     * A JSON null value is returned as null, unless readNullAsString is configured.
+     * A JSON null value is returned as null, and the text of an element with no text,
+     * such as an empty JSON object, as the empty string. The string "null" is returned
+     * as null, unless readNullAsString is configured.
      * Calling this method on a CHARACTERS event returns the current text without
      * moving the reader.
      * <p>
@@ -417,6 +428,7 @@ public class MappedXMLStreamReader extends AbstractXMLStreamReader {
         if (event != START_ELEMENT) {
             throw new XMLStreamException("The reader must be on a START_ELEMENT to read the element text");
         }
+        boolean nullValue = node == nullValueNode;
         StringBuilder content = null;
         int eventType = next();
         while (eventType != END_ELEMENT) {
@@ -427,6 +439,9 @@ public class MappedXMLStreamReader extends AbstractXMLStreamReader {
                         content = new StringBuilder();
                     }
                     content.append(text);
+                } else {
+                    // the string "null", read as null
+                    nullValue = true;
                 }
             } else if (eventType == START_ELEMENT) {
                 throw new XMLStreamException("The element text content may not contain a START_ELEMENT");
@@ -435,7 +450,12 @@ public class MappedXMLStreamReader extends AbstractXMLStreamReader {
             }
             eventType = next();
         }
-        return content == null ? null : content.toString();
+        if (content == null) {
+            // an element with no text has the empty string as its text, as
+            // specified by XMLStreamReader, unless it's a null value
+            return nullValue ? null : "";
+        }
+        return content.toString();
     }
 
     public NamespaceContext getNamespaceContext() {
