@@ -486,6 +486,59 @@ public class BadgerFishXMLStreamWriterTest extends TestCase {
         assertEquals("urn:1", ctx.getNamespaceURI("p"));
     }
 
+    public void testNamespacedAttributeOnEachDeeplyNestedElement() throws Exception {
+        // Finding the prefix of each attribute used to check every node of the
+        // stack, and skip every element that declares no namespaces, so writing
+        // a namespaced attribute on each element was quadratic in the depth
+        int depth = 40000;
+        AbstractXMLStreamWriter writer = new BadgerFishXMLStreamWriter(new StringWriter());
+        writer.writeStartElement("root");
+        writer.writeNamespace("p", "urn:p");
+        for (int i = 0; i < depth; i++) {
+            writer.writeStartElement("e");
+            writer.writeAttribute("urn:p", "a", "v");
+        }
+        assertEquals("p", writer.getPrefix("urn:p"));
+    }
+
+    public void testNamespaceDeclaredOnEnclosingElementLater() throws Exception {
+        // a declaration on a node below the top of the stack is seen by the
+        // elements above it, which keep the node declaring their namespaces
+        FastStack nodes = new FastStack();
+        AbstractXMLStreamWriter writer = new BadgerFishXMLStreamWriter(new StringWriter(), new JSONObject(), nodes);
+        NamespaceContext ctx = writer.getNamespaceContext();
+        writer.writeStartElement("a");
+        writer.writeNamespace("p", "urn:1");
+        writer.writeStartElement("b");
+        writer.writeStartElement("c");
+        assertEquals("p", ctx.getPrefix("urn:1"));
+        assertNull(ctx.getPrefix("urn:2"));
+        ((Node) nodes.get(1)).setNamespace("q", "urn:2");
+        assertEquals("q", ctx.getPrefix("urn:2"));
+        ((Node) nodes.get(1)).setNamespace("p", "urn:3");
+        assertNull(ctx.getPrefix("urn:1"));
+        assertEquals("p", ctx.getPrefix("urn:3"));
+    }
+
+    public void testNamespaceMapOfEnclosingElementChangedByCaller() throws Exception {
+        FastStack nodes = new FastStack();
+        Node enclosing = new Node(new JSONObject());
+        java.util.Map<String, String> namespaces = new java.util.HashMap<String, String>();
+        namespaces.put("p", "urn:1");
+        enclosing.setNamespaces(namespaces);
+        nodes.push(enclosing);
+        AbstractXMLStreamWriter writer = new BadgerFishXMLStreamWriter(new StringWriter(), new JSONObject(), nodes);
+        NamespaceContext ctx = writer.getNamespaceContext();
+        assertEquals("p", ctx.getPrefix("urn:1"));
+        writer.writeStartElement("a");
+        writer.writeStartElement("b");
+        assertEquals("p", ctx.getPrefix("urn:1"));
+        // the caller adds to its map, without telling the node
+        namespaces.put("q", "urn:2");
+        assertEquals("q", ctx.getPrefix("urn:2"));
+        assertEquals("urn:2", ctx.getNamespaceURI("q"));
+    }
+
     public void testWriteAttributeWithUnboundNamespaceURI() throws Exception {
         StringWriter strWriter = new StringWriter();
         AbstractXMLStreamWriter writer = new BadgerFishXMLStreamWriter(strWriter);

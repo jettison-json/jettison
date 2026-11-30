@@ -61,6 +61,21 @@ public class Node {
     private Map prefixesInScope;
     private Map indexedPrefixesInScope;
     private int indexedPrefixesInScopeSize;
+    // For a node created with Node(Node, JSONObject), as the BadgerFish writer
+    // creates them: the node at the bottom of its chain of parents and its depth
+    // in the chain, so that XsonNamespaceContext can check in constant time that
+    // the nodes of a stack are linked, and the nearest node in the chain that
+    // declares namespaces, kept for the version of the namespace declarations in
+    // the chain (on the root node) in which it was found, so that finding the
+    // prefixes in scope doesn't walk up the chain for every lookup
+    Node linkedRoot;
+    int linkedDepth = -1;
+    private int namespacesVersion;
+    // on the root, whether the namespace map of a node in the chain was given by
+    // a caller; then the nearest node declaring namespaces isn't kept
+    private boolean namespacesSetByCaller;
+    private Node declaringNode;
+    private int declaringNodeVersion = -1;
     
     public Node(Node parent, String name, JSONObject object, Convention con) 
         throws JSONException, XMLStreamException {
@@ -101,6 +116,20 @@ public class Node {
     public Node(Node parent, JSONObject object) {
         this(object);
         this.parent = parent;
+        if (parent == null) {
+            linkedRoot = this;
+            linkedDepth = 0;
+        } else if (parent.linkedRoot != null) {
+            linkedRoot = parent.linkedRoot;
+            linkedDepth = parent.linkedDepth + 1;
+        } else if (parent.parent == null) {
+            // e.g. a node for an enclosing element, which a caller created: make
+            // it the root of the chain, so that its namespace changes are seen
+            parent.linkedRoot = parent;
+            parent.linkedDepth = 0;
+            linkedRoot = parent;
+            linkedDepth = 1;
+        }
     }
 
     public int getNamespaceCount() {
@@ -146,6 +175,11 @@ public class Node {
 
     public void setNamespaces(Map namespaces) {
         this.namespaces = namespaces;
+        // the caller can change the map without telling the node
+        namespacesSetByCaller = true;
+        if (linkedRoot != null) {
+            linkedRoot.namespacesSetByCaller = true;
+        }
         namespacesChanged();
     }
 
@@ -158,6 +192,9 @@ public class Node {
         namespacePrefixes = null;
         prefixesByUri = null;
         prefixesInScope = null;
+        if (linkedRoot != null) {
+            linkedRoot.namespacesVersion++;
+        }
     }
 
     public Map getAttributes() {
@@ -230,14 +267,50 @@ public class Node {
         // the prefixes in scope are those of the nearest node that declares any,
         // as nothing is declared or redeclared in between; this and the sequences
         // don't recurse through the ancestors, as the nesting isn't limited
-        Node node = this;
-        while (node.namespaces.isEmpty()) {
-            node = node.parent;
+        Node node;
+        if (linkedRoot != null && !linkedRoot.namespacesSetByCaller) {
+            node = declaringNode();
             if (node == null) {
                 return PrefixSequence.EMPTY;
             }
+        } else {
+            node = this;
+            while (node.namespaces.isEmpty()) {
+                node = node.parent;
+                if (node == null) {
+                    return PrefixSequence.EMPTY;
+                }
+            }
         }
         return node.declaringPrefixesInScope(uri);
+    }
+
+    // The nearest node in the chain from this node that declares namespaces, or
+    // null, for a node with a linked root. It's kept until a namespace declaration
+    // in the chain changes, and found from the parent's when the parent's is
+    // current, so that in a document read or written from the top down it's found
+    // in constant time.
+    private Node declaringNode() {
+        if (!namespaces.isEmpty()) {
+            return this;
+        }
+        int version = linkedRoot.namespacesVersion;
+        if (declaringNodeVersion != version) {
+            Node found = null;
+            for (Node node = parent; node != null; node = node.parent) {
+                if (!node.namespaces.isEmpty()) {
+                    found = node;
+                    break;
+                }
+                if (node.linkedRoot == linkedRoot && node.declaringNodeVersion == version) {
+                    found = node.declaringNode;
+                    break;
+                }
+            }
+            declaringNode = found;
+            declaringNodeVersion = version;
+        }
+        return declaringNode;
     }
 
     private PrefixSequence declaringPrefixesInScope(String uri) {
