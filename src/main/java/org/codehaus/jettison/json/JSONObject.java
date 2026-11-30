@@ -541,8 +541,17 @@ public class JSONObject implements Serializable {
     static int toClippedInt(Number n) {
         if (n instanceof Long || n instanceof BigInteger || n instanceof BigDecimal
             || n instanceof AtomicLong) {
-            // the cast from double clips, and every int is exactly representable as a double
-            return (int) n.doubleValue();
+            // Clip the value as a long to the int range. Converting a BigDecimal
+            // to a double first would round its fraction, e.g. 0.99999999999999999999
+            // to 1, rather than truncate it as intValue() does.
+            long value = toClippedLong(n);
+            if (value > Integer.MAX_VALUE) {
+                return Integer.MAX_VALUE;
+            }
+            if (value < Integer.MIN_VALUE) {
+                return Integer.MIN_VALUE;
+            }
+            return (int) value;
         }
         return n.intValue();
     }

@@ -870,6 +870,21 @@ public class JSONObjectTest extends TestCase {
         assertEquals(3L, obj.getLong("fraction"));
     }
 
+    public void testGetIntTruncatesBigDecimalFractions() throws Exception {
+        // as BigDecimal.intValue() does, rather than rounding as a conversion to
+        // double first would
+        JSONObject obj = new JSONObject();
+        obj.put("a", new BigDecimal("0.99999999999999999999"));
+        obj.put("b", new BigDecimal("-0.99999999999999999999"));
+        obj.put("c", new BigDecimal("123456789.9999999999"));
+        obj.put("d", new BigDecimal("2147483646.9999999999"));
+        assertEquals(0, obj.getInt("a"));
+        assertEquals(0, obj.getInt("b"));
+        assertEquals(123456789, obj.getInt("c"));
+        assertEquals(2147483646, obj.getInt("d"));
+        assertEquals(123456789, obj.optInt("c", 7));
+    }
+
     public void testUnquotedNullKey() throws Exception {
         assertEquals("{\"null\":1}", new JSONObject("{null:1}").toString());
         assertEquals("{\"null\":1}", new JSONObject("{NULL:1}").toString());
