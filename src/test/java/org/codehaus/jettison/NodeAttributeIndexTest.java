@@ -125,7 +125,25 @@ public class NodeAttributeIndexTest extends TestCase {
         assertTrue("namespaces walked " + namespaces.walks + " times", namespaces.walks <= 1);
     }
 
-    public void testManyAttributeKeysAreSkippedWithASet() throws Exception {
+    public void testAttributeKeysAreSkipped() throws Exception {
+        Node node = new Node(null, "root", new JSONObject("{\"@a\":\"1\",\"@b\":\"2\",\"c\":\"x\",\"d\":\"y\"}"),
+            new org.codehaus.jettison.mapped.MappedNamespaceConvention());
+        assertEquals(2, node.getAttributes().size());
+        assertEquals("c", node.getKeys().next());
+        assertEquals("d", node.getKeys().next());
+        assertFalse(node.getKeys().hasNext());
+    }
+
+    public void testAttributeKeysAfterOtherKeysAreSkipped() throws Exception {
+        Node node = new Node(null, "root", new JSONObject("{\"c\":\"x\",\"@a\":\"1\",\"d\":\"y\",\"@b\":\"2\"}"),
+            new org.codehaus.jettison.mapped.MappedNamespaceConvention());
+        assertEquals(2, node.getAttributes().size());
+        assertEquals("c", node.getKeys().next());
+        assertEquals("d", node.getKeys().next());
+        assertFalse(node.getKeys().hasNext());
+    }
+
+    public void testManyAttributeKeysAreSkipped() throws Exception {
         StringBuilder json = new StringBuilder("{");
         for (int i = 0; i < 20; i++) {
             json.append("\"@a").append(i).append("\":\"v\",");
@@ -134,12 +152,30 @@ public class NodeAttributeIndexTest extends TestCase {
         Node node = new Node(null, "root", new JSONObject(json.toString()),
             new org.codehaus.jettison.mapped.MappedNamespaceConvention());
 
-        // a list would make each lookup linear, and reading the object quadratic
-        assertTrue(node.skippedKeys instanceof Set);
         assertEquals(20, node.getAttributes().size());
         assertEquals("b", node.getKeys().next());
         assertEquals("c", node.getKeys().next());
         assertFalse(node.getKeys().hasNext());
+    }
+
+    public void testManyAttributesAfterAChild() throws Exception {
+        // skipping the attribute keys must not take time proportional to the
+        // number of attributes for each key, which made reading this quadratic
+        int count = 50000;
+        StringBuilder json = new StringBuilder("{\"root\":{\"child\":\"x\"");
+        for (int i = 0; i < count; i++) {
+            json.append(",\"@k").append(i).append("\":\"v").append(i).append("\"");
+        }
+        json.append(",\"other\":\"y\"}}");
+        XMLStreamReader reader = readerAtRoot(json.toString());
+        assertEquals(count, reader.getAttributeCount());
+        assertEquals(XMLStreamConstants.START_ELEMENT, reader.next());
+        assertEquals("child", reader.getLocalName());
+        assertEquals(XMLStreamConstants.CHARACTERS, reader.next());
+        assertEquals("x", reader.getText());
+        assertEquals(XMLStreamConstants.END_ELEMENT, reader.next());
+        assertEquals(XMLStreamConstants.START_ELEMENT, reader.next());
+        assertEquals("other", reader.getLocalName());
     }
 
     public void testManyAttributes() throws Exception {

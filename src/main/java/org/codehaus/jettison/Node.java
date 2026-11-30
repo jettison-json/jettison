@@ -38,8 +38,10 @@ public class Node {
     Map attributes;
     Map namespaces;
     Iterator keys;
-    // the keys of the JSON object read as attributes or namespace declarations
-    Collection skippedKeys;
+    // the keys of the JSON object read as attributes or namespace declarations,
+    // in the order they were skipped: a String for one key, a String[] for two,
+    // which is as many as most elements have, and a list for more
+    Object skippedKeys;
     QName name;
     JSONArray array;
     int arrayIndex;
@@ -117,7 +119,7 @@ public class Node {
         
         con.processAttributesAndNamespaces(this, object);
         
-        keys = skippedKeys == null ? object.keys() : new SkippingIterator(object.keys(), skippedKeys);
+        keys = skippedKeys == null ? object.keys() : keysNotSkipped(object, skippedKeys);
 
         this.name = con.createQName(name, this);
     }
@@ -633,26 +635,72 @@ public class Node {
      * by getKeys() as a child element. The JSON object itself isn't modified.
      */
     public void skipKey(String key) {
-        if (skippedKeys == null) {
-            // usually only a few keys are skipped per object, so a list is cheaper than a set
-            skippedKeys = new ArrayList(4);
-        } else if (skippedKeys.size() == SKIPPED_KEYS_LIST_LIMIT && skippedKeys instanceof ArrayList) {
-            // but contains() on a list is linear, so an object with many attributes
-            // would make reading it quadratic
-            skippedKeys = new HashSet(skippedKeys);
+        if (key == null) {
+            // no key of a JSON object is null
+            return;
         }
-        skippedKeys.add(key);
+        // usually only a few keys are skipped per object, so keep them compactly
+        Object skipped = skippedKeys;
+        if (skipped == null) {
+            skippedKeys = key;
+        } else if (skipped instanceof String) {
+            skippedKeys = new String[] {(String) skipped, key};
+        } else if (skipped instanceof String[]) {
+            String[] pair = (String[]) skipped;
+            ArrayList list = new ArrayList(4);
+            list.add(pair[0]);
+            list.add(pair[1]);
+            list.add(key);
+            skippedKeys = list;
+        } else {
+            ((ArrayList) skipped).add(key);
+        }
+    }
+
+    private static int skippedKeyCount(Object skipped) {
+        return skipped instanceof String ? 1
+            : skipped instanceof String[] ? 2 : ((ArrayList) skipped).size();
+    }
+
+    private static Object skippedKey(Object skipped, int index) {
+        return skipped instanceof String ? skipped
+            : skipped instanceof String[] ? ((String[]) skipped)[index] : ((ArrayList) skipped).get(index);
+    }
+
+    // The keys of the object that weren't skipped, in the object's order. The
+    // conventions skip keys in that order, and attributes usually come first,
+    // so if the skipped keys are the first keys of the object, the object's
+    // own iterator is returned once it's past them, rather than one that
+    // checks every key.
+    private static Iterator keysNotSkipped(JSONObject object, Object skipped) {
+        int count = skippedKeyCount(skipped);
+        Iterator itr = object.keys();
+        int matched = 0;
+        while (matched < count && itr.hasNext()
+            && itr.next().equals(skippedKey(skipped, matched))) {
+            matched++;
+        }
+        if (matched == count) {
+            return itr;
+        }
+        if (count > SKIPPED_KEYS_LIST_LIMIT) {
+            // contains() on a list is linear, so an object with many attributes
+            // would make reading it quadratic
+            skipped = new HashSet((ArrayList) skipped);
+        }
+        return new SkippingIterator(object.keys(), skipped);
     }
 
     private static final int SKIPPED_KEYS_LIST_LIMIT = 8;
 
     private static class SkippingIterator implements Iterator {
         private final Iterator delegate;
-        private final Collection skipped;
+        // a String, a String[] of two or a collection, as in skippedKeys
+        private final Object skipped;
         private Object next;
         private boolean hasNext;
 
-        SkippingIterator(Iterator delegate, Collection skipped) {
+        SkippingIterator(Iterator delegate, Object skipped) {
             this.delegate = delegate;
             this.skipped = skipped;
             advance();
@@ -662,12 +710,23 @@ public class Node {
             hasNext = false;
             while (delegate.hasNext()) {
                 Object candidate = delegate.next();
-                if (!skipped.contains(candidate)) {
+                if (!isSkipped(candidate)) {
                     next = candidate;
                     hasNext = true;
                     return;
                 }
             }
+        }
+
+        private boolean isSkipped(Object key) {
+            if (skipped instanceof String) {
+                return skipped.equals(key);
+            }
+            if (skipped instanceof String[]) {
+                String[] pair = (String[]) skipped;
+                return pair[0].equals(key) || pair[1].equals(key);
+            }
+            return ((Collection) skipped).contains(key);
         }
 
         public boolean hasNext() {
