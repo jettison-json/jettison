@@ -433,28 +433,248 @@ public class JSONTokener {
          */
 
         if ((b >= '0' && b <= '9') || b == '.' || b == '-' || b == '+') {
+            return toNumber(s);
+        }
+        return s;
+    }
+
+    /*
+     * Convert the text to an Integer, a Long, or a BigDecimal or Double, if
+     * possible, or else return it as it is. This used to try each conversion
+     * in turn, catching the exception if it failed, but the cost of creating
+     * an exception is proportional to the depth of the stack, which made
+     * reading numbers other than ints in deeply nested JSON slow. So the text
+     * is checked first, to only convert it if the conversion succeeds, giving
+     * the same result as before.
+     */
+    private Object toNumber(String s) throws JSONException {
+        Object integer = toInteger(s);
+        if (integer != null) {
+            return integer;
+        }
+        if (useBigDecimal && s.length() > NUMBER_LENGTH_LIMIT) {
+            throw syntaxError("Number length limit of " + NUMBER_LENGTH_LIMIT + " exceeded");
+        }
+        if (useBigDecimal ? isBigDecimal(s) : isDouble(s)) {
             try {
-                return Integer.valueOf(s);
-            } catch (Exception e) {
-                try {
-                    return Long.valueOf(s);
-                } catch (Exception f) {
-                    if (useBigDecimal && s.length() > NUMBER_LENGTH_LIMIT) {
-                        throw syntaxError("Number length limit of " + NUMBER_LENGTH_LIMIT + " exceeded");
-                    }
-                    try {
-                        if (useBigDecimal) {
-                            return new BigDecimal(s);
-                        } else {
-                            return new Double(s);
-                        }
-                    }  catch (Exception g) {
-                        return s;
-                    }
+                if (useBigDecimal) {
+                    return new BigDecimal(s);
+                } else {
+                    return new Double(s);
                 }
+            }  catch (Exception g) {
+                // not expected, but the text is returned as it was before
             }
         }
         return s;
+    }
+
+    /*
+     * The value of the text as Integer.valueOf(s) gives it, or else as
+     * Long.valueOf(s) gives it, or null if neither does.
+     */
+    private static Object toInteger(String s) {
+        int len = s.length();
+        int i = 0;
+        boolean negative = false;
+        if (len > 0 && (s.charAt(0) == '-' || s.charAt(0) == '+')) {
+            negative = s.charAt(0) == '-';
+            i = 1;
+        }
+        if (i == len) {
+            return null;
+        }
+        // the value of the first 18 significant digits, which fits in a long
+        long value = 0;
+        int significant = 0;
+        int last = 0;
+        for (; i < len; i++) {
+            // as Integer.parseInt and Long.parseLong read digits
+            int digit = Character.digit(s.charAt(i), 10);
+            if (digit < 0) {
+                return null;
+            }
+            if (significant > 0 || digit != 0) {
+                significant++;
+                if (significant <= 18) {
+                    value = value * 10 + digit;
+                } else {
+                    last = digit;
+                }
+            }
+        }
+        if (significant <= 18) {
+            if (negative) {
+                value = -value;
+            }
+            if (value >= Integer.MIN_VALUE && value <= Integer.MAX_VALUE) {
+                return Integer.valueOf((int) value);
+            }
+            return Long.valueOf(value);
+        }
+        // 19 digits fit in a long if they're no more than 9223372036854775807,
+        // or 9223372036854775808 if negative
+        if (significant == 19 && (value < 922337203685477580L
+            || (value == 922337203685477580L && last <= (negative ? 8 : 7)))) {
+            return Long.valueOf(negative ? -value * 10 - last : value * 10 + last);
+        }
+        return null;
+    }
+
+    /*
+     * Whether new Double(s) converts the text, which is trimmed, as described
+     * by Double.valueOf(String): a decimal or hexadecimal floating point
+     * number, or NaN or Infinity, with an optional sign.
+     */
+    private static boolean isDouble(String s) {
+        int len = s.length();
+        int i = 0;
+        if (i < len && (s.charAt(i) == '-' || s.charAt(i) == '+')) {
+            i++;
+        }
+        if (s.startsWith("NaN", i)) {
+            return i + 3 == len;
+        }
+        if (s.startsWith("Infinity", i)) {
+            return i + 8 == len;
+        }
+        if (i + 1 < len && s.charAt(i) == '0' && (s.charAt(i + 1) == 'x' || s.charAt(i + 1) == 'X')) {
+            return isHexDouble(s, i + 2);
+        }
+        int digits = 0;
+        while (i < len && isAsciiDigit(s.charAt(i))) {
+            i++;
+            digits++;
+        }
+        if (i < len && s.charAt(i) == '.') {
+            i++;
+            while (i < len && isAsciiDigit(s.charAt(i))) {
+                i++;
+                digits++;
+            }
+        }
+        if (digits == 0) {
+            return false;
+        }
+        if (i < len && (s.charAt(i) == 'e' || s.charAt(i) == 'E')) {
+            i = skipExponent(s, i + 1, false);
+            if (i < 0) {
+                return false;
+            }
+        }
+        if (i < len && "fFdD".indexOf(s.charAt(i)) >= 0) {
+            i++;
+        }
+        return i == len;
+    }
+
+    // a hexadecimal floating point number after "0x": hex digits with an
+    // optional point, and a binary exponent
+    private static boolean isHexDouble(String s, int i) {
+        int len = s.length();
+        int digits = 0;
+        while (i < len && isHexDigit(s.charAt(i))) {
+            i++;
+            digits++;
+        }
+        if (i < len && s.charAt(i) == '.') {
+            i++;
+            while (i < len && isHexDigit(s.charAt(i))) {
+                i++;
+                digits++;
+            }
+        }
+        if (digits == 0 || i == len || (s.charAt(i) != 'p' && s.charAt(i) != 'P')) {
+            return false;
+        }
+        i = skipExponent(s, i + 1, false);
+        if (i < 0) {
+            return false;
+        }
+        if (i < len && "fFdD".indexOf(s.charAt(i)) >= 0) {
+            i++;
+        }
+        return i == len;
+    }
+
+    /*
+     * Whether new BigDecimal(s) converts the text: a decimal number with an
+     * optional sign and exponent, whose digits may be any Unicode digits.
+     */
+    private static boolean isBigDecimal(String s) {
+        int len = s.length();
+        int i = 0;
+        if (i < len && (s.charAt(i) == '-' || s.charAt(i) == '+')) {
+            i++;
+        }
+        int digits = 0;
+        boolean point = false;
+        for (; i < len; i++) {
+            char c = s.charAt(i);
+            if (c == '.') {
+                if (point) {
+                    return false;
+                }
+                point = true;
+            } else if (Character.isDigit(c)) {
+                digits++;
+            } else {
+                break;
+            }
+        }
+        if (digits == 0) {
+            return false;
+        }
+        if (i == len) {
+            return true;
+        }
+        if (s.charAt(i) != 'e' && s.charAt(i) != 'E') {
+            return false;
+        }
+        int end = skipExponent(s, i + 1, true);
+        if (end != len) {
+            return false;
+        }
+        // An exponent of up to 9 significant digits can't make the scale of
+        // the number overflow. A larger one is rare, and BigDecimal decides.
+        int significant = 0;
+        for (int j = i + 1; j < len; j++) {
+            if (significant > 0 || Character.digit(s.charAt(j), 10) > 0) {
+                significant++;
+            }
+        }
+        return significant <= 9 || isBigDecimalWithLargeExponent(s);
+    }
+
+    private static boolean isBigDecimalWithLargeExponent(String s) {
+        try {
+            new BigDecimal(s);
+            return true;
+        } catch (NumberFormatException e) {
+            return false;
+        }
+    }
+
+    // the index after the optional sign and the digits of an exponent, or -1
+    // if it has no digits
+    private static int skipExponent(String s, int i, boolean unicodeDigits) {
+        int len = s.length();
+        if (i < len && (s.charAt(i) == '-' || s.charAt(i) == '+')) {
+            i++;
+        }
+        int start = i;
+        while (i < len && (unicodeDigits ? Character.isDigit(s.charAt(i)) : isAsciiDigit(s.charAt(i)))) {
+            i++;
+        }
+        return i == start ? -1 : i;
+    }
+
+    private static boolean isAsciiDigit(char c) {
+        return c >= '0' && c <= '9';
+    }
+
+    private static boolean isHexDigit(char c) {
+        return isAsciiDigit(c) || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
     }
 
     protected JSONObject newJSONObject() throws JSONException {
