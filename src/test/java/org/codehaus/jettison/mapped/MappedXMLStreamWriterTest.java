@@ -1495,6 +1495,23 @@ public class MappedXMLStreamWriterTest extends TestCase {
         assertEquals("{\"root\":{\"a\":\"\",\"ns1.b\":\"\"}}", strWriter.toString());
     }
 
+    public void testCreateKey() throws Exception {
+        Map<String, String> xtoj = new HashMap<String, String>();
+        xtoj.put("http://foo/", "foo");
+        MappedNamespaceConvention con = new MappedNamespaceConvention(new Configuration(xtoj));
+        assertEquals("local", con.createKey("", "", "local"));
+        assertEquals("local", con.createKey(null, null, "local"));
+        assertEquals("null", con.createKey("", "", null));
+        assertEquals("foo.local", con.createKey("", "http://foo/", "local"));
+        assertEquals("p.local", con.createKey("p", "urn:unmapped", "local"));
+        try {
+            con.createKey("", "urn:unmapped", "local");
+            fail();
+        } catch (IllegalStateException e) {
+            // expected
+        }
+    }
+
     public void testNullValueKeyWithTextBeforeChildElement() throws Exception {
         // with a null value key, text in an element with child elements is dropped,
         // wherever it appears
