@@ -291,13 +291,16 @@ public class MappedNamespaceConvention implements Convention, NamespaceContext {
 
     public String createKey( String p, String ns, String local ) {
 
-        StringBuilder builder = new StringBuilder();
         String jns = getJSONNamespace(p, ns);
         //        String jns = getPrefix(ns);
-        if ( jns != null && jns.length() != 0 ) {
-            builder.append( jns ).append( getNamespaceSeparator() );
+        if ( jns == null || jns.length() == 0 ) {
+            // the key is the local name: use it, rather than a copy of it, so
+            // that its hash code needn't be found again as a key of the object
+            // (a null name gives "null", as appending it did)
+            return local != null ? local : "null";
         }
-        return builder.append( local ).toString();
+        return new StringBuilder().append( jns ).append( getNamespaceSeparator() )
+            .append( local ).toString();
     }
 
     public boolean isElement( String p, String ns, String local ) {
