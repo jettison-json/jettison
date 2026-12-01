@@ -112,7 +112,7 @@ public class XsonNamespaceContext implements NamespaceContext {
         // node below the top is its parent. Checking each node of the stack made
         // each lookup take time proportional to the depth.
         Node top = (Node) nodes.get(size - 1);
-        Node.Link link = top.link;
+        Node.Link link = top.link();
         if (link == null || link.depth != size - 1 || nodes.get(0) != link.root
             || (size > 1 && nodes.get(size - 2) != top.parent)) {
             return null;

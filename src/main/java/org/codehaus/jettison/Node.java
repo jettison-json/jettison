@@ -50,10 +50,14 @@ public class Node {
     // The indexes and caches that most nodes never need are kept in an object
     // created when first needed, and the chain for a node created with
     // Node(Node, JSONObject), as the BadgerFish writer creates them, in one
-    // created only for such a node, so that they don't make every node bigger.
+    // created only for such a node, when a namespace lookup first needs it,
+    // so that they don't make every node bigger.
     // When the attribute index is the only one needed, as it is for most
     // elements read, the index itself is kept here, rather than in a Caches.
     private Object caches;
+    // the chain, or PENDING for a node created with Node(Node, JSONObject) until
+    // its chain is needed, or UNLINKED for one whose chain of parents includes
+    // a node created otherwise that has a parent
     Link link;
     // whether the namespace map was given by a caller, which can change it
     // without telling the node; on the root of a chain, whether that's so for
@@ -97,6 +101,70 @@ public class Node {
             this.root = root;
             this.depth = depth;
         }
+    }
+
+    private static final Link PENDING = new Link(null, -1);
+    private static final Link UNLINKED = new Link(null, -1);
+
+    // The node's chain, or null if it has none. The chain of a node created with
+    // Node(Node, JSONObject) is made when it's first needed, which for the
+    // BadgerFish writer is when a namespace is looked up, so that writing a
+    // document without namespaces doesn't make one for every element. It's
+    // made from the nearest enclosing node that has one, and also made for the
+    // nodes in between, so that in a document written from the top down it's
+    // made in constant time.
+    Link link() {
+        Link l = link;
+        if (l == PENDING) {
+            return makeLink();
+        }
+        return l == UNLINKED ? null : l;
+    }
+
+    private Link makeLink() {
+        // find the nearest enclosing node with a chain, or the root of the chain
+        Node anchor;
+        int steps = 0;
+        Node node = this;
+        while (true) {
+            steps++;
+            Node p = node.parent;
+            if (p == null) {
+                // a node created with Node(null, JSONObject) is the root
+                node.link = new Link(node, 0);
+                anchor = node;
+                steps--;
+                break;
+            }
+            Link pl = p.link;
+            if (pl == PENDING) {
+                node = p;
+            } else if (pl != null && pl != UNLINKED) {
+                anchor = p;
+                break;
+            } else if (pl == null && p.parent == null) {
+                // e.g. a node for an enclosing element, which a caller created: make
+                // it the root of the chain, so that its namespace changes are seen
+                p.link = new Link(p, 0);
+                anchor = p;
+                break;
+            } else {
+                // the chain is broken by a node created otherwise
+                for (Node n = this; n != p; n = n.parent) {
+                    n.link = UNLINKED;
+                }
+                return null;
+            }
+        }
+        Node root = anchor.link.root;
+        int depth = anchor.link.depth + steps;
+        for (Node n = this; n != anchor; n = n.parent) {
+            n.link = new Link(root, depth--);
+            if (n.namespacesSetByCaller) {
+                root.namespacesSetByCaller = true;
+            }
+        }
+        return link;
     }
 
     private Caches caches() {
@@ -149,16 +217,7 @@ public class Node {
     public Node(Node parent, JSONObject object) {
         this(object);
         this.parent = parent;
-        if (parent == null) {
-            link = new Link(this, 0);
-        } else if (parent.link != null) {
-            link = new Link(parent.link.root, parent.link.depth + 1);
-        } else if (parent.parent == null) {
-            // e.g. a node for an enclosing element, which a caller created: make
-            // it the root of the chain, so that its namespace changes are seen
-            parent.link = new Link(parent, 0);
-            link = new Link(parent, 1);
-        }
+        link = PENDING;
     }
 
     public int getNamespaceCount() {
@@ -206,7 +265,7 @@ public class Node {
         this.namespaces = namespaces;
         // the caller can change the map without telling the node
         namespacesSetByCaller = true;
-        if (link != null) {
+        if (link != null && link.root != null) {
             link.root.namespacesSetByCaller = true;
         }
         namespacesChanged();
@@ -224,7 +283,7 @@ public class Node {
             c.prefixesByUri = null;
             c.prefixesInScope = null;
         }
-        if (link != null) {
+        if (link != null && link.root != null) {
             link.root.link.namespacesVersion++;
         }
     }
@@ -315,7 +374,8 @@ public class Node {
         // as nothing is declared or redeclared in between; this and the sequences
         // don't recurse through the ancestors, as the nesting isn't limited
         Node node;
-        if (link != null && !link.root.namespacesSetByCaller) {
+        Link l = link();
+        if (l != null && !l.root.namespacesSetByCaller) {
             node = declaringNode();
             if (node == null) {
                 return PrefixSequence.EMPTY;
