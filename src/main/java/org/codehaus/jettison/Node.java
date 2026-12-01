@@ -16,6 +16,7 @@
 package org.codehaus.jettison;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -82,6 +83,9 @@ public class Node {
         Map prefixesInScope;
         Map indexedPrefixesInScope;
         int indexedPrefixesInScopeSize;
+        // for a node in a chain, the version of the chain's declarations they
+        // were found for
+        int prefixesInScopeVersion;
     }
 
     // The node at the bottom of a node's chain of parents and its depth in the
@@ -90,16 +94,74 @@ public class Node {
     // declares namespaces, kept for the version of the namespace declarations
     // in the chain (on the root's link) in which it was found, so that finding
     // the prefixes in scope doesn't walk up the chain for every lookup
-    static final class Link {
+    static class Link {
         final Node root;
         final int depth;
-        int namespacesVersion;
         Node declaringNode;
         int declaringNodeVersion = -1;
 
         Link(Node root, int depth) {
             this.root = root;
             this.depth = depth;
+        }
+    }
+
+    // The link of the root of a chain, with the version of the namespace
+    // declarations in the chain, which changes with every declaration, and
+    // the depths in the chain at which they've changed, so that the prefixes
+    // in scope kept at a node are found again only when a declaration at the
+    // node or an enclosing node has changed since. A document is written by
+    // declaring namespaces on the innermost element, which doesn't change
+    // the prefixes in scope at the enclosing elements.
+    static final class RootLink extends Link {
+        int namespacesVersion;
+        // the versions of the latest changes at each depth that no later
+        // change at the same or a lower depth supersedes: the depths and the
+        // versions both increase
+        private int[] changeDepths;
+        private int[] changeVersions;
+        private int changes;
+
+        RootLink(Node root) {
+            super(root, 0);
+        }
+
+        void changed(int depth) {
+            namespacesVersion++;
+            int n = changes;
+            while (n > 0 && changeDepths[n - 1] >= depth) {
+                n--;
+            }
+            if (changeDepths == null) {
+                changeDepths = new int[4];
+                changeVersions = new int[4];
+            } else if (n == changeDepths.length) {
+                changeDepths = Arrays.copyOf(changeDepths, n * 2);
+                changeVersions = Arrays.copyOf(changeVersions, n * 2);
+            }
+            changeDepths[n] = depth;
+            changeVersions[n] = namespacesVersion;
+            changes = n + 1;
+        }
+
+        // whether a declaration at the given depth or a lower one has changed
+        // since the given version
+        boolean changedSince(int depth, int version) {
+            // the latest change at the depth or a lower one is the last one
+            // at a depth no greater than it
+            int low = 0;
+            int high = changes - 1;
+            int found = -1;
+            while (low <= high) {
+                int mid = (low + high) >>> 1;
+                if (changeDepths[mid] <= depth) {
+                    found = mid;
+                    low = mid + 1;
+                } else {
+                    high = mid - 1;
+                }
+            }
+            return found >= 0 && changeVersions[found] > version;
         }
     }
 
@@ -131,7 +193,7 @@ public class Node {
             Node p = node.parent;
             if (p == null) {
                 // a node created with Node(null, JSONObject) is the root
-                node.link = new Link(node, 0);
+                node.link = new RootLink(node);
                 anchor = node;
                 steps--;
                 break;
@@ -145,7 +207,7 @@ public class Node {
             } else if (pl == null && p.parent == null) {
                 // e.g. a node for an enclosing element, which a caller created: make
                 // it the root of the chain, so that its namespace changes are seen
-                p.link = new Link(p, 0);
+                p.link = new RootLink(p);
                 anchor = p;
                 break;
             } else {
@@ -261,6 +323,16 @@ public class Node {
         return namespacePrefixes()[index].toString();
     }
 
+    /**
+     * Set the namespace declarations of this node, mapping each prefix to its
+     * namespace URI. The map is used as it is, not copied. The node keeps
+     * indexes and the prefixes in scope found by lookups, so the map shouldn't
+     * be changed afterwards: lookups at this node and the nodes nested in it,
+     * including those of a NamespaceContext, and the indexed accessors such
+     * as getNamespacePrefix(int), may not see the change. To change the
+     * declarations, call setNamespace(String, String), or call this method
+     * again with the changed map.
+     */
     public void setNamespaces(Map namespaces) {
         this.namespaces = namespaces;
         // the caller can change the map without telling the node
@@ -284,7 +356,7 @@ public class Node {
             c.prefixesInScope = null;
         }
         if (link != null && link.root != null) {
-            link.root.link.namespacesVersion++;
+            ((RootLink) link.root.link).changed(link.depth);
         }
     }
 
@@ -389,7 +461,7 @@ public class Node {
                 }
             }
         }
-        return node.declaringPrefixesInScope(uri);
+        return node.declaringPrefixesInScope(uri, l == null ? null : (RootLink) l.root.link);
     }
 
     // The nearest node in the chain from this node that declares namespaces, or
@@ -403,7 +475,7 @@ public class Node {
         }
         Link link = this.link;
         Node root = link.root;
-        int version = root.link.namespacesVersion;
+        int version = ((RootLink) root.link).namespacesVersion;
         if (link.declaringNodeVersion != version) {
             Node found = null;
             Node stop = null;
@@ -433,13 +505,28 @@ public class Node {
         return link.declaringNode;
     }
 
-    private PrefixSequence declaringPrefixesInScope(String uri) {
+    // The prefixes in scope for the URI at this node, which declares namespaces,
+    // kept for later lookups. For a node in a chain, they're found again if a
+    // declaration at the node or an enclosing node has changed since, as the
+    // prefixes in scope at the parent are part of them.
+    private PrefixSequence declaringPrefixesInScope(String uri, RootLink chain) {
         Caches c = caches();
-        if (c.prefixesInScope == null || c.indexedPrefixesInScope != namespaces
-            || c.indexedPrefixesInScopeSize != namespaces.size()) {
+        boolean current = c.prefixesInScope != null && c.indexedPrefixesInScope == namespaces
+            && c.indexedPrefixesInScopeSize == namespaces.size();
+        if (current && chain != null && c.prefixesInScopeVersion != chain.namespacesVersion) {
+            // a declaration in the chain has changed since; unless it's at the
+            // node or an enclosing node, they're still current for this version
+            if (chain.changedSince(link.depth, c.prefixesInScopeVersion)) {
+                current = false;
+            } else {
+                c.prefixesInScopeVersion = chain.namespacesVersion;
+            }
+        }
+        if (!current) {
             c.prefixesInScope = new HashMap(4);
             c.indexedPrefixesInScope = namespaces;
             c.indexedPrefixesInScopeSize = namespaces.size();
+            c.prefixesInScopeVersion = chain == null ? 0 : chain.namespacesVersion;
         }
         PrefixSequence sequence = (PrefixSequence) c.prefixesInScope.get(uri);
         if (sequence == null) {
