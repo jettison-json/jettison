@@ -323,6 +323,16 @@ public class Node {
         return namespacePrefixes()[index].toString();
     }
 
+    /**
+     * Set the namespace declarations of this node, mapping each prefix to its
+     * namespace URI. The map is used as it is, not copied. The node keeps
+     * indexes and the prefixes in scope found by lookups, so the map shouldn't
+     * be changed afterwards: lookups at this node and the nodes nested in it,
+     * including those of a NamespaceContext, and the indexed accessors such
+     * as getNamespacePrefix(int), may not see the change. To change the
+     * declarations, call setNamespace(String, String), or call this method
+     * again with the changed map.
+     */
     public void setNamespaces(Map namespaces) {
         this.namespaces = namespaces;
         // the caller can change the map without telling the node
