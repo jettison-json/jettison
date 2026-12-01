@@ -28,6 +28,7 @@ import junit.framework.TestCase;
 
 import org.codehaus.jettison.badgerfish.BadgerFishXMLInputFactory;
 import org.codehaus.jettison.json.JSONObject;
+import org.codehaus.jettison.util.FastStack;
 
 /**
  * The NamespaceContext of a reader finds the prefixes in scope for a namespace
@@ -84,6 +85,47 @@ public class NamespaceContextTest extends TestCase {
         } catch (NoSuchElementException ex) {
             // expected
         }
+    }
+
+    public void testLookupsSeeChangesToEnclosingDeclarations() throws Exception {
+        // a chain of nodes as the BadgerFish writer creates them
+        Node root = new Node(null, new JSONObject());
+        root.setNamespace("r", "urn:b");
+        Node child = new Node(root, new JSONObject());
+        Node grandchild = new Node(child, new JSONObject());
+        grandchild.setNamespace("p", "urn:x");
+        FastStack nodes = new FastStack();
+        nodes.push(root);
+        nodes.push(child);
+        nodes.push(grandchild);
+        NamespaceContext ctx = new XsonNamespaceContext(nodes);
+        assertEquals("r", ctx.getPrefix("urn:b"));
+        assertEquals("p", ctx.getPrefix("urn:x"));
+
+        // the prefixes found at the grandchild depend on the declarations of
+        // the nodes enclosing it, so they must be found again when those change
+        root.setNamespace("r", "urn:c");
+        assertNull(ctx.getPrefix("urn:b"));
+        assertEquals("r", ctx.getPrefix("urn:c"));
+
+        child.setNamespace("q", "urn:c");
+        assertEquals("q", ctx.getPrefix("urn:c"));
+        Iterator prefixes = ctx.getPrefixes("urn:c");
+        assertEquals("q", prefixes.next());
+        assertEquals("r", prefixes.next());
+        assertFalse(prefixes.hasNext());
+
+        LinkedHashMap<String, String> declarations = new LinkedHashMap<String, String>();
+        declarations.put("s", "urn:b");
+        child.setNamespaces(declarations);
+        assertEquals("s", ctx.getPrefix("urn:b"));
+        assertEquals("r", ctx.getPrefix("urn:c"));
+
+        // a declaration on the innermost node leaves the enclosing ones' alone
+        grandchild.setNamespace("t", "urn:c");
+        assertEquals("t", ctx.getPrefix("urn:c"));
+        nodes.pop();
+        assertEquals("r", ctx.getPrefix("urn:c"));
     }
 
     public void testLookupsDontScanEveryDeclarationInScope() throws Exception {
