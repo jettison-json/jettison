@@ -21,6 +21,12 @@ package org.codehaus.jettison.json;
  * @version 2
  */
 public class JSONException extends Exception {
+    /**
+     * The serialVersionUID computed by the JVM for releases 1.4.1 to 1.5.7, declared so that
+     * it doesn't change with changes to the class.
+     */
+    private static final long serialVersionUID = 271444178940031409L;
+
     private int line = -1;
     private int column = -1;
     /**
