@@ -91,6 +91,13 @@ import org.codehaus.jettison.JSONSequenceTooLargeException;
 public class JSONObject implements Serializable {
 
     /**
+     * The serialVersionUID computed for the 1.5.7 release, so that JSONObjects serialized
+     * by 1.5.7 can be deserialized by later versions and vice versa. It was previously
+     * computed by the JVM, so it changed with most changes to the class.
+     */
+    private static final long serialVersionUID = -7515433022233132635L;
+
+    /**
      * The default recursion depth limit to prevent stack overflow issues on deeply nested structures.
      */
     final static int DEFAULT_RECURSION_DEPTH_LIMIT = 500;

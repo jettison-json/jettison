@@ -78,6 +78,13 @@ import java.util.stream.Stream;
  */
 public class JSONArray implements Serializable {
 
+    /**
+     * The serialVersionUID computed for the 1.5.7 release, so that JSONArrays serialized
+     * by 1.5.7 can be deserialized by later versions and vice versa. It was previously
+     * computed by the JVM, so it changed with most changes to the class.
+     */
+    private static final long serialVersionUID = 5606924425408286913L;
+
     final static int DEFAULT_ARRAY_LENGTH_LIMIT = 1000000;
 
     static volatile int ARRAY_LENGTH_LIMIT = DEFAULT_ARRAY_LENGTH_LIMIT;
