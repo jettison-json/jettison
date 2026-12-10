@@ -25,6 +25,7 @@ import org.codehaus.jettison.Convention;
 import org.codehaus.jettison.Node;
 import org.codehaus.jettison.json.JSONException;
 import org.codehaus.jettison.json.JSONObject;
+import org.codehaus.jettison.util.XMLNames;
 
 public class BadgerFishConvention implements Convention {
 
@@ -47,6 +48,7 @@ public class BadgerFishConvention implements Convention {
                     prefix = "";
                 }
 
+                XMLNames.checkPrefix(prefix);
                 n.setNamespace(prefix, uri);
             }
         }
@@ -69,6 +71,7 @@ public class BadgerFishConvention implements Convention {
                     } else {
                         name = Node.createAttributeName(XMLConstants.NULL_NS_URI, k);
                     }                    
+                    XMLNames.checkName(name.getLocalPart());
                     n.setAttribute(name, strValue);
                 }
                 // don't modify the JSON object, which belongs to the caller
