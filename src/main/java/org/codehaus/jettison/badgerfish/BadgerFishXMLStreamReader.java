@@ -85,6 +85,9 @@ public class BadgerFishXMLStreamReader extends AbstractXMLStreamReader {
             }
         }
 
+        if (event == START_ELEMENT) {
+            checkElementName();
+        }
         return event;
     }
 
