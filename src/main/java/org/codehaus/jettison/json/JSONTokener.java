@@ -299,11 +299,7 @@ public class JSONTokener {
                     sb.append('\r');
                     break;
                 case 'u':
-                    try {
-                        sb.append((char) Integer.parseInt(next(4), 16));
-                    } catch (NumberFormatException e) {
-                        throw syntaxError("Illegal escape.");
-                    }
+                    sb.append(nextUnicodeEscape());
                     break;
                 default:
                     sb.append(c);
@@ -316,6 +312,29 @@ public class JSONTokener {
                 sb.append(c);
             }
         }
+    }
+
+
+    /**
+     * Get the character denoted by the four hexadecimal digits of a unicode
+     * escape, whose backslash and 'u' have already been read.
+     * @return The escaped character.
+     * @throws JSONException If fewer than four characters remain, or one of
+     * the four is not a hexadecimal digit.
+     */
+    private char nextUnicodeEscape() throws JSONException {
+        // read with dehexchar rather than Integer.parseInt, which also reads a
+        // sign and any Unicode digits, not only the four hexadecimal digits
+        String digits = next(4);
+        int value = 0;
+        for (int i = 0; i < 4; i++) {
+            int digit = dehexchar(digits.charAt(i));
+            if (digit < 0) {
+                throw syntaxError("Illegal escape.");
+            }
+            value = (value << 4) + digit;
+        }
+        return (char) value;
     }
 
 

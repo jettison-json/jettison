@@ -178,6 +178,26 @@ public class JSONTokenerTest extends TestCase {
         }
     }
 
+    public void testUnicodeEscapes() throws Exception {
+        assertEquals("A", new JSONObject("{\"a\":\"\\u0041\"}").getString("a"));
+        assertEquals("\uabcd\uABCD", new JSONObject("{\"a\":\"\\uabcd\\uABCD\"}").getString("a"));
+        // a surrogate pair, written as an escape for each half
+        assertEquals("\ud83d\ude00", new JSONObject("{\"a\":\"\\ud83d\\ude00\"}").getString("a"));
+
+        // Integer.parseInt also read a sign and any Unicode digits, so an escape
+        // of "+03C" gave '<', one of "+041" gave 'A' and one of "-001" gave U+FFFF
+        String[] illegal = {"\\u+041", "\\u-001", "\\u+03C", "\\u\u0660\u0660\u0664\u0661",
+            "\\u00 1", "\\ug000", "\\u012"};
+        for (int i = 0; i < illegal.length; i++) {
+            try {
+                new JSONObject("{\"a\":\"" + illegal[i] + "\"}");
+                fail("Failure expected on an illegal escape: " + illegal[i]);
+            } catch (JSONException ex) {
+                assertTrue(ex.getMessage(), ex.getMessage().startsWith("Illegal escape."));
+            }
+        }
+    }
+
     public void testBlockComments() throws Exception {
         assertEquals("[1]", new JSONArray("[1 /* x */ ]").toString());
         // comments ending with more than one '*'
