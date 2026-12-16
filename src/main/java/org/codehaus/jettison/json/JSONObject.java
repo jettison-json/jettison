@@ -230,6 +230,17 @@ public class JSONObject implements Serializable {
      */
     public JSONObject(JSONTokener x) throws JSONException {
         this();
+        parse(x);
+    }
+
+
+    /**
+     * Read the keys and values of this object from a JSONTokener, whose next
+     * token is the '{' that begins it.
+     * @param x A JSONTokener object containing the source string.
+     * @throws JSONException If there is a syntax error in the source string.
+     */
+    private void parse(JSONTokener x) throws JSONException {
         char c;
         String key;
 
@@ -367,10 +378,14 @@ public class JSONObject implements Serializable {
      * @param string    A string beginning
      *  with <code>{</code>&nbsp;<small>(left brace)</small> and ending
      *  with <code>}</code>&nbsp;<small>(right brace)</small>.
-     * @exception JSONException If there is a syntax error in the source string.
+     * @exception JSONException If there is a syntax error in the source string,
+     *  or it holds anything other than whitespace after the object.
      */
     public JSONObject(String string) throws JSONException {
-        this(new JSONTokener(string));
+        this();
+        JSONTokener x = new JSONTokener(string);
+        parse(x);
+        x.checkEndOfText();
     }
 
 

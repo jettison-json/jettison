@@ -42,6 +42,7 @@ public class MappedXMLInputFactory extends AbstractXMLInputFactory {
     public XMLStreamReader createXMLStreamReader(JSONTokener tokener) throws XMLStreamException {
         try {
             JSONObject root = createJSONObject(tokener);
+            tokener.checkEndOfText();
             return new MappedXMLStreamReader(root, convention);
         } catch (JSONException e) {
         	int column = e.getColumn();
