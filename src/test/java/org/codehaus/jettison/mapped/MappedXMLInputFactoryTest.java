@@ -92,6 +92,17 @@ public class MappedXMLInputFactoryTest extends TestCase {
         assertEquals(before + 1, factory.tokenersCreated);
     }
 
+    public void testContentAfterTheObjectIsRejected() throws Exception {
+        MappedXMLInputFactory factory = new MappedXMLInputFactory(new Configuration());
+        try {
+            factory.createXMLStreamReader(new StringReader(JSON + "{\"root\":{}}"));
+            fail("Failure expected on content after the JSON object");
+        } catch (XMLStreamException ex) {
+            assertTrue(ex.getMessage(),
+                ex.getMessage().contains("Unexpected content after the JSON value"));
+        }
+    }
+
     // https://github.com/jettison-json/jettison/issues/46
     public void testUtf8ByteOrderMark() throws Exception {
         byte[] json = "{\"root\":\"value\"}".getBytes("UTF-8");

@@ -138,6 +138,17 @@ public class JSONArray implements Serializable {
      */
     public JSONArray(JSONTokener x) throws JSONException {
         this();
+        parse(x);
+    }
+
+
+    /**
+     * Read the values of this array from a JSONTokener, whose next token is
+     * the '[' that begins it.
+     * @param x A JSONTokener
+     * @throws JSONException If there is a syntax error.
+     */
+    private void parse(JSONTokener x) throws JSONException {
         if (x.nextClean() != '[') {
             throw x.syntaxError("A JSONArray text must start with '['");
         }
@@ -189,10 +200,14 @@ public class JSONArray implements Serializable {
      * @param string     A string that begins with
      * <code>[</code>&nbsp;<small>(left bracket)</small>
      *  and ends with <code>]</code>&nbsp;<small>(right bracket)</small>.
-     *  @throws JSONException If there is a syntax error.
+     *  @throws JSONException If there is a syntax error, or the string holds
+     *  anything other than whitespace after the array.
      */
     public JSONArray(String string) throws JSONException {
-        this(new JSONTokener(string));
+        this();
+        JSONTokener x = new JSONTokener(string);
+        parse(x);
+        x.checkEndOfText();
     }
 
 
