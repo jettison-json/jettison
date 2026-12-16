@@ -26,14 +26,12 @@ import java.util.Set;
 import javax.xml.XMLConstants;
 import javax.xml.namespace.NamespaceContext;
 import javax.xml.namespace.QName;
-import javax.xml.stream.XMLStreamException;
 
 import org.codehaus.jettison.Convention;
 import org.codehaus.jettison.Node;
 import org.codehaus.jettison.json.JSONArray;
 import org.codehaus.jettison.json.JSONException;
 import org.codehaus.jettison.json.JSONObject;
-import org.codehaus.jettison.util.XMLNames;
 
 /**
  * 
@@ -93,8 +91,7 @@ public class MappedNamespaceConvention implements Convention, NamespaceContext {
     /* (non-Javadoc)
      * @see org.codehaus.xson.mapped.Convention#processNamespaces(org.codehaus.xson.Node, org.json.JSONObject)
      */
-    public void processAttributesAndNamespaces( Node n, JSONObject object )
-        throws JSONException, XMLStreamException {
+    public void processAttributesAndNamespaces( Node n, JSONObject object ) throws JSONException {
 
         // Read in the attributes, and stop when there are no more
         for (Iterator<?> itr = object.keys(); itr.hasNext();) {
@@ -124,7 +121,6 @@ public class MappedNamespaceConvention implements Convention, NamespaceContext {
                             //                                prefix = "";
                             //                            }
 
-                            XMLNames.checkPrefix( prefix );
                             n.setNamespace( prefix, uri );
                         }
                     }
@@ -159,7 +155,6 @@ public class MappedNamespaceConvention implements Convention, NamespaceContext {
                     else {
                         name = Node.createAttributeName( XMLConstants.NULL_NS_URI, k );
                     }
-                    XMLNames.checkName( name.getLocalPart() );
                     n.setAttribute( name, strValue );
                 }
                 // don't modify the JSON object, which belongs to the caller

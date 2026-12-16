@@ -29,7 +29,8 @@ import org.codehaus.jettison.mapped.MappedXMLInputFactory;
  * A key is reported as an element name, an attribute name or a namespace
  * prefix as it is, and a writer puts it into its output as it is, so a key
  * holding the markup of a tag has to fail with an XMLStreamException rather
- * than add an attribute or an element to the XML.
+ * than add an attribute or an element to the XML. A key that isn't a valid
+ * XML name but can't become markup is still read as a name.
  */
 public class InvalidXMLNameTest extends TestCase {
 
@@ -47,6 +48,14 @@ public class InvalidXMLNameTest extends TestCase {
 
     public void testElementNameOfArrayItems() throws Exception {
         assertMappedFails("Invalid XML name 'a x=\"1\"'", "{\"root\":{\"a x=\\\"1\\\"\":[\"b\",\"c\"]}}");
+    }
+
+    public void testElementNameWithAComment() throws Exception {
+        assertMappedFails("Invalid XML name '!--'", "{\"root\":{\"!--\":\"c\"}}");
+    }
+
+    public void testEmptyElementName() throws Exception {
+        assertMappedFails("Invalid XML name ''", "{\"root\":{\"\":{}}}");
     }
 
     public void testAttributeNameWithAnAttribute() throws Exception {
@@ -76,6 +85,17 @@ public class InvalidXMLNameTest extends TestCase {
             readMapped("{\"root\":{\"@id\":\"1\",\"a\":\"b\",\"a.b\":\"c\",\"_d-1\":\"e\"}}"));
         assertEquals("<root id=\"1\"><a>b</a></root>",
             readBadgerFish("{\"root\":{\"@id\":\"1\",\"a\":{\"$\":\"b\"}}}"));
+    }
+
+    /**
+     * A key that isn't a valid XML name, but holds no character that can end a
+     * name or start markup, names an element or an attribute as it did before.
+     */
+    public void testNamesThatArentXMLNamesStillRead() throws Exception {
+        assertEquals("<root 1x=\"1\"><123>b</123><a:b>c</a:b></root>",
+            readMapped("{\"root\":{\"@1x\":\"1\",\"123\":\"b\",\"a:b\":\"c\"}}"));
+        assertEquals("<root 1x=\"1\"><123>b</123></root>",
+            readBadgerFish("{\"root\":{\"@1x\":\"1\",\"123\":{\"$\":\"b\"}}}"));
     }
 
     private static void assertMappedFails(String message, String json) throws Exception {

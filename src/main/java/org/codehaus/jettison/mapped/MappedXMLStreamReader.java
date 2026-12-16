@@ -152,7 +152,7 @@ public class MappedXMLStreamReader extends AbstractXMLStreamReader {
         	}
         }
         if (event == START_ELEMENT) {
-            checkElementName();
+            checkNames();
         }
         return event;
     }
