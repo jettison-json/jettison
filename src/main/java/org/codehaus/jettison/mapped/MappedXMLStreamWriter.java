@@ -336,15 +336,15 @@ public class MappedXMLStreamWriter extends AbstractXMLStreamWriter {
 	}
 	
 	public void writeStartElement(String prefix, String local, String ns) throws XMLStreamException {
-		if (current == null) {
-			this.writeStartDocument();
-		}
-
+		// find the key first, so that a rejected call leaves the writer as it was
 		String key;
 		try {
 			key = convention.createKey(prefix, ns, local);
-		} catch (IllegalStateException e) {
+		} catch (MappedNamespaceConvention.UnmappedNamespaceException e) {
 			throw noJSONPrefix(ns, e);
+		}
+		if (current == null) {
+			this.writeStartDocument();
 		}
 		stack.push(current);
 		current = new JSONPropertyString(key, current);
@@ -359,7 +359,7 @@ public class MappedXMLStreamWriter extends AbstractXMLStreamWriter {
 			key = convention.isElement(prefix, ns, local)
 				? convention.createKey(prefix, ns, local)
 				: convention.createAttributeKey(prefix, ns, local);
-		} catch (IllegalStateException e) {
+		} catch (MappedNamespaceConvention.UnmappedNamespaceException e) {
 			throw noJSONPrefix(ns, e);
 		}
 		JSONPropertyString prop = new JSONPropertyString(key, null);
@@ -371,7 +371,8 @@ public class MappedXMLStreamWriter extends AbstractXMLStreamWriter {
 	 * Build the XMLStreamException thrown when a namespace is not in the
 	 * configured namespace map and no prefix was passed for it.
 	 */
-	private XMLStreamException noJSONPrefix(String ns, IllegalStateException e) {
+	private XMLStreamException noJSONPrefix(String ns,
+			MappedNamespaceConvention.UnmappedNamespaceException e) {
 		return new XMLStreamException("No JSON prefix for namespace " + ns
 			+ ": add it to the Configuration's namespace map", e);
 	}

@@ -1530,6 +1530,11 @@ public class MappedXMLStreamWriterTest extends TestCase {
         });
         assertUnmappedNamespaceRejected(new WriterCall() {
             public void call(MappedXMLStreamWriter w) throws Exception {
+                w.writeEmptyElement("", "a", "urn:x");
+            }
+        });
+        assertUnmappedNamespaceRejected(new WriterCall() {
+            public void call(MappedXMLStreamWriter w) throws Exception {
                 w.writeAttribute("urn:x", "a", "v");
             }
         });
@@ -1568,7 +1573,38 @@ public class MappedXMLStreamWriterTest extends TestCase {
         } catch (XMLStreamException e) {
             assertEquals("No JSON prefix for namespace urn:x: add it to the Configuration's namespace map",
                     e.getMessage());
+            assertTrue(e.getCause() instanceof IllegalStateException);
+            assertEquals("Invalid JSON namespace: urn:x", e.getCause().getMessage());
         }
+    }
+
+    public void testWriterUsableAfterUnmappedNamespaceRejected() throws Exception {
+        // a rejected element or attribute leaves the writer as it was, so the
+        // document can still be completed
+        StringWriter strWriter = new StringWriter();
+        MappedXMLStreamWriter w = new MappedXMLStreamWriter(
+                new MappedNamespaceConvention(new Configuration()), strWriter);
+        w.writeStartDocument();
+        w.writeStartElement("root");
+        try {
+            w.writeStartElement("urn:x", "a");
+            fail("Expected XMLStreamException for unmapped namespace");
+        } catch (XMLStreamException e) {
+            // expected
+        }
+        try {
+            w.writeAttribute("urn:x", "att", "v");
+            fail("Expected XMLStreamException for unmapped namespace");
+        } catch (XMLStreamException e) {
+            // expected
+        }
+        w.writeStartElement("b");
+        w.writeCharacters("text");
+        w.writeEndElement();
+        w.writeEndElement();
+        w.writeEndDocument();
+        w.close();
+        assertEquals("{\"root\":{\"b\":\"text\"}}", strWriter.toString());
     }
 
     public void testNullValueKeyWithTextBeforeChildElement() throws Exception {

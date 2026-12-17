@@ -284,9 +284,24 @@ public class MappedNamespaceConvention implements Convention, NamespaceContext {
         	jns = providedPrefix;
         }
         if ( jns == null ) {
-            throw new IllegalStateException( "Invalid JSON namespace: " + ns );
+            throw new UnmappedNamespaceException( ns );
         }
         return jns;
+    }
+
+    /**
+     * Thrown by createKey and createAttributeKey when a namespace is not in
+     * the namespace map and no prefix was passed for it. It is an
+     * IllegalStateException, as before, so that callers of the convention
+     * see no change; the Mapped writer catches this type alone, so that any
+     * other IllegalStateException isn't reported as an unmapped namespace.
+     */
+    static final class UnmappedNamespaceException extends IllegalStateException {
+        private static final long serialVersionUID = 1L;
+
+        UnmappedNamespaceException( String ns ) {
+            super( "Invalid JSON namespace: " + ns );
+        }
     }
 
     public String createKey( String p, String ns, String local ) {
