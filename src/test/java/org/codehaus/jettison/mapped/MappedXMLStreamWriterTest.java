@@ -1512,6 +1512,65 @@ public class MappedXMLStreamWriterTest extends TestCase {
         }
     }
 
+    public void testUnmappedNamespaceInWriterThrowsXMLStreamException() throws Exception {
+        assertUnmappedNamespaceRejected(new WriterCall() {
+            public void call(MappedXMLStreamWriter w) throws Exception {
+                w.writeStartElement("", "a", "urn:x");
+            }
+        });
+        assertUnmappedNamespaceRejected(new WriterCall() {
+            public void call(MappedXMLStreamWriter w) throws Exception {
+                w.writeStartElement("urn:x", "a");
+            }
+        });
+        assertUnmappedNamespaceRejected(new WriterCall() {
+            public void call(MappedXMLStreamWriter w) throws Exception {
+                w.writeEmptyElement("urn:x", "a");
+            }
+        });
+        assertUnmappedNamespaceRejected(new WriterCall() {
+            public void call(MappedXMLStreamWriter w) throws Exception {
+                w.writeAttribute("urn:x", "a", "v");
+            }
+        });
+        assertUnmappedNamespaceRejected(new WriterCall() {
+            public void call(MappedXMLStreamWriter w) throws Exception {
+                w.writeAttribute("", "urn:x", "a", "v");
+            }
+        });
+    }
+
+    public void testPassedPrefixUsedForUnmappedNamespace() throws Exception {
+        StringWriter strWriter = new StringWriter();
+        MappedXMLStreamWriter w = new MappedXMLStreamWriter(
+                new MappedNamespaceConvention(new Configuration()), strWriter);
+        w.writeStartDocument();
+        w.writeStartElement("p", "a", "urn:x");
+        w.writeAttribute("q", "urn:x", "att", "v");
+        w.writeEndElement();
+        w.writeEndDocument();
+        w.close();
+        assertEquals("{\"p.a\":{\"@q.att\":\"v\"}}", strWriter.toString());
+    }
+
+    private interface WriterCall {
+        void call(MappedXMLStreamWriter w) throws Exception;
+    }
+
+    private void assertUnmappedNamespaceRejected(WriterCall call) throws Exception {
+        StringWriter strWriter = new StringWriter();
+        MappedXMLStreamWriter w = new MappedXMLStreamWriter(
+                new MappedNamespaceConvention(new Configuration()), strWriter);
+        w.writeStartDocument();
+        try {
+            call.call(w);
+            fail("Expected XMLStreamException for unmapped namespace");
+        } catch (XMLStreamException e) {
+            assertEquals("No JSON prefix for namespace urn:x: add it to the Configuration's namespace map",
+                    e.getMessage());
+        }
+    }
+
     public void testNullValueKeyWithTextBeforeChildElement() throws Exception {
         // with a null value key, text in an element with child elements is dropped,
         // wherever it appears
