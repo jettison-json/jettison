@@ -17,6 +17,7 @@ package org.codehaus.jettison.badgerfish;
 
 import java.io.StringReader;
 
+import javax.xml.stream.XMLStreamException;
 import javax.xml.stream.XMLStreamReader;
 
 import junit.framework.TestCase;
@@ -32,6 +33,18 @@ public class BadgerFishXMLInputFactoryTest extends TestCase {
         XMLStreamReader reader = xif.createXMLStreamReader(new StringReader(XML_JSON));
         while (reader.hasNext()) {
             reader.next();
+        }
+    }
+
+    public void testContentAfterTheObjectIsRejected() throws Exception {
+
+        BadgerFishXMLInputFactory xif = new BadgerFishXMLInputFactory();
+        try {
+            xif.createXMLStreamReader(new StringReader(XML_JSON + " trailing"));
+            fail("Failure expected on content after the JSON object");
+        } catch (XMLStreamException ex) {
+            assertTrue(ex.getMessage(),
+                ex.getMessage().contains("Unexpected content after the JSON value"));
         }
     }
 }

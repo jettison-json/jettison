@@ -31,6 +31,7 @@ public class BadgerFishXMLInputFactory extends AbstractXMLInputFactory {
     public XMLStreamReader createXMLStreamReader(JSONTokener tokener) throws XMLStreamException {
         try {
             JSONObject root = new JSONObject(tokener);
+            tokener.checkEndOfText();
             return new BadgerFishXMLStreamReader(root);
         } catch (JSONException e) {
             throw new XMLStreamException(e);
