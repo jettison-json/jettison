@@ -26,10 +26,12 @@ import javax.xml.stream.XMLStreamReader;
 
 import org.codehaus.jettison.json.JSONException;
 import org.codehaus.jettison.json.JSONObject;
+import org.codehaus.jettison.util.XMLNames;
 
 public abstract class AbstractXMLStreamReader implements XMLStreamReader {
     protected int event;
     protected Node node;
+    private QName checkedName;
 
     /**
      * A convention for the elements of the items of an array, which have the
@@ -144,6 +146,31 @@ public abstract class AbstractXMLStreamReader implements XMLStreamReader {
         if (localName != null && !localName.equals(getLocalName())) {
             throw new XMLStreamException("Expected local name '" + localName
                 + "' but the current local name is '" + getLocalName() + "'");
+        }
+    }
+
+    /**
+     * Check the name, the attribute names and the namespace prefixes of the
+     * element the reader has reached. A consumer is given a name as it is,
+     * and a writer puts it into its output as it is, so a key holding the
+     * markup of a tag would become markup rather than name an element or an
+     * attribute. Only the names of an element that is reported are checked,
+     * as the readers also make a node for a key that stands for the text or
+     * the attributes of an element, whose name is never given out. The last
+     * element name checked is kept, so that the name an ArrayItemConvention
+     * gives again for the items of an array is only checked once.
+     */
+    protected void checkNames() throws XMLStreamException {
+        QName name = node.getName();
+        if (name != checkedName) {
+            XMLNames.checkName(name.getLocalPart());
+            checkedName = name;
+        }
+        for (Iterator<?> itr = node.getAttributes().keySet().iterator(); itr.hasNext();) {
+            XMLNames.checkName(((QName) itr.next()).getLocalPart());
+        }
+        for (int i = 0; i < node.getNamespaceCount(); i++) {
+            XMLNames.checkPrefix(node.getNamespacePrefix(i));
         }
     }
 

@@ -151,6 +151,9 @@ public class MappedXMLStreamReader extends AbstractXMLStreamReader {
         		valueKeyText = true;
         	}
         }
+        if (event == START_ELEMENT) {
+            checkNames();
+        }
         return event;
     }
 
