@@ -363,6 +363,16 @@ public class JSONArrayTest extends TestCase {
         assertEquals("[1]", new JSONArray("[1] // done").toString());
     }
 
+    public void testNulAfterTheArrayIsRejected() throws Exception {
+        assertRejected("[1]\0[2]");
+        assertRejected("[1]\0xyz");
+        assertRejected("[1]\0 \0 [2]");
+        // a trailing NUL is whitespace to the trim() the tokener does on its
+        // source, so like trailing whitespace it still ends the text
+        assertEquals("[1]", new JSONArray("[1]\0").toString());
+        assertEquals("[1]", new JSONArray("[1] \0\0 ").toString());
+    }
+
     public void testTokenerStillReadsOneValueAtATime() throws Exception {
         JSONTokener x = new JSONTokener("[1][2]");
         assertEquals("[1]", new JSONArray(x).toString());

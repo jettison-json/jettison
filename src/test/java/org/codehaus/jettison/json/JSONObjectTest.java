@@ -933,6 +933,16 @@ public class JSONObjectTest extends TestCase {
         assertEquals("{\"a\":1}", new JSONObject("{\"a\":1} # done").toString());
     }
 
+    public void testNulAfterTheObjectIsRejected() throws Exception {
+        assertRejected("{\"a\":1}\0{\"b\":2}");
+        assertRejected("{\"a\":1}\0xyz");
+        assertRejected("{\"a\":1}\0 \0 {\"b\":2}");
+        // a trailing NUL is whitespace to the trim() the tokener does on its
+        // source, so like trailing whitespace it still ends the text
+        assertEquals("{\"a\":1}", new JSONObject("{\"a\":1}\0").toString());
+        assertEquals("{\"a\":1}", new JSONObject("{\"a\":1} \0\0 ").toString());
+    }
+
     public void testTokenerStillReadsOneValueAtATime() throws Exception {
         JSONTokener x = new JSONTokener("{\"a\":1}{\"b\":2}");
         assertEquals("{\"a\":1}", new JSONObject(x).toString());
