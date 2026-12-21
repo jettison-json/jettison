@@ -1141,7 +1141,9 @@ public class JSONObject implements Serializable {
      * Produce a string in double quotes with backslash sequences in all the
      * right places. A backslash will be inserted within &lt;/, allowing JSON
      * text to be delivered in HTML. In JSON text, a string cannot contain a
-     * control character or an unescaped quote or backslash.
+     * control character or an unescaped quote or backslash. A surrogate that
+     * isn't part of a surrogate pair is escaped as well, as it can't be
+     * encoded in any of the encodings a JSON text is written in.
      * @param string A String
      * @return  A String correctly formatted for insertion in a JSON text.
      */
@@ -1197,7 +1199,7 @@ public class JSONObject implements Serializable {
                 sb.append("\\u2029");
                 break;
             default:
-                if (c < ' ') {
+                if (c < ' ' || isUnpairedSurrogate(string, i)) {
                     t = "000" + Integer.toHexString(c);
                     sb.append("\\u" + t.substring(t.length() - 4));
                 } else {
@@ -1207,6 +1209,22 @@ public class JSONObject implements Serializable {
         }
         sb.append('"');
         return sb.toString();
+    }
+
+    /**
+     * Whether the character at the given index is a surrogate that isn't part
+     * of a surrogate pair. Such a character stands for no code point, so it
+     * has no representation in UTF-8, UTF-16 or UTF-32, the encodings RFC 8259
+     * allows for a JSON text, and quote() writes it as a unicode escape.
+     */
+    private static boolean isUnpairedSurrogate(String string, int i) {
+        char c = string.charAt(i);
+        if (Character.isHighSurrogate(c)) {
+            return i + 1 == string.length()
+                || !Character.isLowSurrogate(string.charAt(i + 1));
+        }
+        return Character.isLowSurrogate(c)
+            && (i == 0 || !Character.isHighSurrogate(string.charAt(i - 1)));
     }
 
     /**
