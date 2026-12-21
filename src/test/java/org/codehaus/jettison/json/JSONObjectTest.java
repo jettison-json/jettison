@@ -894,4 +894,31 @@ public class JSONObjectTest extends TestCase {
         // a null value is still read as a null value
         assertTrue(new JSONObject("{\"a\":null}").isNull("a"));
     }
+
+    public void testUnpairedSurrogateIsEscaped() throws Exception {
+        // a lone high surrogate, a lone low surrogate, and both in one string
+        JSONObject obj = new JSONObject("{\"a\":\"\\ud800\",\"b\":\"x\\udc00y\",\"c\":\"\\udc00\\ud800\"}");
+        String text = "{\"a\":\"\\ud800\",\"b\":\"x\\udc00y\",\"c\":\"\\udc00\\ud800\"}";
+        assertEquals(text, obj.toString());
+        assertEquals(text, obj.write(new StringWriter()).toString());
+        // an unpaired surrogate has no UTF-8 form, so the text only survives
+        // being written out as bytes once it is escaped
+        assertEquals(obj, new JSONObject(new String(obj.toString().getBytes("UTF-8"), "UTF-8")));
+    }
+
+    public void testUnpairedSurrogateKeyIsEscaped() throws Exception {
+        // unescaped, both keys would be written as the replacement '?', leaving
+        // a text with one key whose value is read as an array of both values
+        JSONObject obj = new JSONObject("{\"\\ud800\":\"a\",\"?\":\"b\"}");
+        assertEquals("{\"\\ud800\":\"a\",\"?\":\"b\"}", obj.toString());
+        JSONObject written = new JSONObject(new String(obj.toString().getBytes("UTF-8"), "UTF-8"));
+        assertEquals(2, written.length());
+        assertEquals("b", written.getString("?"));
+    }
+
+    public void testSurrogatePairIsNotEscaped() throws Exception {
+        JSONObject obj = new JSONObject("{\"a\":\"\\ud83d\\ude00\"}");
+        assertEquals("{\"a\":\"\ud83d\ude00\"}", obj.toString());
+        assertEquals("\ud83d\ude00", obj.getString("a"));
+    }
 }
