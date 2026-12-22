@@ -260,6 +260,25 @@ public class JSONTokener {
 
 
     /**
+     * Check that the text holds no further content, as it must after the
+     * single value of a complete JSON text. Whitespace and the comments the
+     * tokener accepts are allowed.
+     * <p>
+     * nextClean() returns 0 both at the end of the text and for a NUL
+     * character in it, so the end of the text is the case where nothing is
+     * left to read. A NUL only survives the constructor's trim() when some
+     * other character follows it, so there is always content left to find.
+     * @throws JSONException If any other content follows the value.
+     */
+    public void checkEndOfText() throws JSONException {
+        if (nextClean() != 0 || more()) {
+            back();
+            throw syntaxError("Unexpected content after the JSON value");
+        }
+    }
+
+
+    /**
      * Return the characters up to the next close quote character.
      * Backslash processing is done. The formal JSON format does not
      * allow strings in single quotes, but an implementation is allowed to

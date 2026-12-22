@@ -921,4 +921,41 @@ public class JSONObjectTest extends TestCase {
         assertEquals("{\"a\":\"\ud83d\ude00\"}", obj.toString());
         assertEquals("\ud83d\ude00", obj.getString("a"));
     }
+
+    public void testContentAfterTheObjectIsRejected() throws Exception {
+        assertRejected("{\"a\":1}}xyz");
+        assertRejected("{\"a\":1} {\"b\":2}");
+        assertRejected("{\"a\":1}[2]");
+        // whitespace and the comments the tokener accepts still end the text
+        assertEquals("{\"a\":1}", new JSONObject("{\"a\":1}  \r\n\t ").toString());
+        assertEquals("{\"a\":1}", new JSONObject("{\"a\":1} // done").toString());
+        assertEquals("{\"a\":1}", new JSONObject("{\"a\":1} /* done */").toString());
+        assertEquals("{\"a\":1}", new JSONObject("{\"a\":1} # done").toString());
+    }
+
+    public void testNulAfterTheObjectIsRejected() throws Exception {
+        assertRejected("{\"a\":1}\0{\"b\":2}");
+        assertRejected("{\"a\":1}\0xyz");
+        assertRejected("{\"a\":1}\0 \0 {\"b\":2}");
+        // a trailing NUL is whitespace to the trim() the tokener does on its
+        // source, so like trailing whitespace it still ends the text
+        assertEquals("{\"a\":1}", new JSONObject("{\"a\":1}\0").toString());
+        assertEquals("{\"a\":1}", new JSONObject("{\"a\":1} \0\0 ").toString());
+    }
+
+    public void testTokenerStillReadsOneValueAtATime() throws Exception {
+        JSONTokener x = new JSONTokener("{\"a\":1}{\"b\":2}");
+        assertEquals("{\"a\":1}", new JSONObject(x).toString());
+        assertEquals("{\"b\":2}", new JSONObject(x).toString());
+    }
+
+    private static void assertRejected(String json) {
+        try {
+            new JSONObject(json);
+            fail("Failure expected on content after the JSON object");
+        } catch (JSONException ex) {
+            assertTrue(ex.getMessage(),
+                ex.getMessage().startsWith("Unexpected content after the JSON value"));
+        }
+    }
 }

@@ -353,4 +353,39 @@ public class JSONArrayTest extends TestCase {
         assertEquals(-123456789, array.getInt(1));
         assertEquals(-123456789, array.optInt(1, 7));
     }
+
+    public void testContentAfterTheArrayIsRejected() throws Exception {
+        assertRejected("[1]]]");
+        assertRejected("[1] [2]");
+        assertRejected("[1]{\"a\":2}");
+        // whitespace and the comments the tokener accepts still end the text
+        assertEquals("[1]", new JSONArray("[1]  \r\n\t ").toString());
+        assertEquals("[1]", new JSONArray("[1] // done").toString());
+    }
+
+    public void testNulAfterTheArrayIsRejected() throws Exception {
+        assertRejected("[1]\0[2]");
+        assertRejected("[1]\0xyz");
+        assertRejected("[1]\0 \0 [2]");
+        // a trailing NUL is whitespace to the trim() the tokener does on its
+        // source, so like trailing whitespace it still ends the text
+        assertEquals("[1]", new JSONArray("[1]\0").toString());
+        assertEquals("[1]", new JSONArray("[1] \0\0 ").toString());
+    }
+
+    public void testTokenerStillReadsOneValueAtATime() throws Exception {
+        JSONTokener x = new JSONTokener("[1][2]");
+        assertEquals("[1]", new JSONArray(x).toString());
+        assertEquals("[2]", new JSONArray(x).toString());
+    }
+
+    private static void assertRejected(String json) {
+        try {
+            new JSONArray(json);
+            fail("Failure expected on content after the JSON array");
+        } catch (JSONException ex) {
+            assertTrue(ex.getMessage(),
+                ex.getMessage().startsWith("Unexpected content after the JSON value"));
+        }
+    }
 }
