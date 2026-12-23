@@ -63,7 +63,7 @@ public class MappedNamespaceConvention implements Convention, NamespaceContext {
     public MappedNamespaceConvention(Configuration config) {
         super();
         this.xnsToJns = config.getXmlToJsonNamespaces();
-        this.attributesAsElements = config.getAttributesAsElements();
+        this.attributesAsElements = normalizeAttributesAsElements(config.getAttributesAsElements());
         this.supressAtAttributes = config.isSupressAtAttributes();
         this.ignoreNamespaces = config.isIgnoreNamespaces();
         this.dropRootElement = config.isDropRootElement();
@@ -316,6 +316,24 @@ public class MappedNamespaceConvention implements Convention, NamespaceContext {
         }
         return new StringBuilder().append( jns ).append( getNamespaceSeparator() )
             .append( local ).toString();
+    }
+
+    private static List<QName> normalizeAttributesAsElements(List<?> attributesAsElements) {
+        if (attributesAsElements == null) {
+            return null;
+        }
+        List<QName> result = new ArrayList<QName>(attributesAsElements.size());
+        for (Object entry : attributesAsElements) {
+            if (entry instanceof QName) {
+                result.add((QName) entry);
+            } else if (entry instanceof String) {
+                result.add(QName.valueOf((String) entry));
+            } else {
+                throw new IllegalArgumentException("Invalid attributesAsElements entry: " + entry
+                    + " (expected javax.xml.namespace.QName or String)");
+            }
+        }
+        return result;
     }
 
     public boolean isElement( String p, String ns, String local ) {
