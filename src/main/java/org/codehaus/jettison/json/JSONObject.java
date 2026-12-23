@@ -303,8 +303,10 @@ public class JSONObject implements Serializable {
     /**
      * Construct a JSONObject from a Map.
      * @param map A map object that can be used to initialize the contents of
-     *  the JSONObject.
-     * @throws JSONException If there is a syntax error.
+     *  the JSONObject. The keys are converted to strings.
+     * @throws JSONException If the map, or a map nested in it, has a Collection
+     *  or a Map as a key, or if the structure is nested more deeply than the
+     *  global recursion depth limit (for example because it contains a cycle).
      */
     public JSONObject(Map map) throws JSONException {
         this(map, 0);
@@ -316,7 +318,8 @@ public class JSONObject implements Serializable {
      * @param map A map object that can be used to initialize the contents of
      *  the JSONObject.
      * @param recursionDepth The nesting depth of the map (0 for the top level).
-     * @throws JSONException If the structure is nested more deeply than the
+     * @throws JSONException If the map, or a map nested in it, has a Collection
+     *  or a Map as a key, or if the structure is nested more deeply than the
      *  global recursion depth limit (for example because it contains a cycle).
      */
     JSONObject(Map map, int recursionDepth) throws JSONException {
@@ -332,6 +335,17 @@ public class JSONObject implements Serializable {
         this.myHashMap = new LinkedHashMap<Object,Object>(Math.max((int) (map.size() / .75f) + 1, 16));
         for (Object o : map.entrySet()) {
             Entry entry = (Entry) o;
+            Object key = entry.getKey();
+            // A Collection or Map key would be turned into a string with a
+            // recursive toString(), which a cycle or deep nesting could run to
+            // a StackOverflowError: the recursion depth limit is checked for the
+            // values, but String.valueOf() on the key is outside it. Such a key
+            // can't meaningfully name a JSON field, so reject it as a value
+            // nested too deeply is rejected, rather than stringify it unbounded.
+            if (key instanceof Collection || key instanceof Map) {
+                throw new JSONException("JSONObject key is a "
+                    + key.getClass().getName() + "; a Collection or Map can't be a key");
+            }
             Object v = entry.getValue();
             // ensure a pure hierarchy of JSONObjects and JSONArrays
             if (v instanceof Collection) {
@@ -340,7 +354,7 @@ public class JSONObject implements Serializable {
                 v = new JSONObject((Map) v, recursionDepth + 1);
             }
             // JSON keys are strings, and the keys are looked up as strings
-            this.myHashMap.put(String.valueOf(entry.getKey()), v);
+            this.myHashMap.put(String.valueOf(key), v);
         }
     }
 
