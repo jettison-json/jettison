@@ -12,7 +12,9 @@ import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -525,6 +527,71 @@ public class JSONObjectTest extends TestCase {
         } catch (JSONException ex) {
             assertTrue(ex.getMessage(), ex.getMessage().contains("recursion depth limit"));
         }
+    }
+
+    public void testCollectionKeyWithCycleIsRejected() {
+        Map<Object, Object> map = new HashMap<>();
+        List<Object> key = new ArrayList<>();
+        map.put(key, "x");
+        // the cycle can only be made once the key is in the map
+        key.add(map);
+        assertContainerKeyIsRejected(map);
+    }
+
+    public void testMapKeyWithCycleIsRejected() {
+        Map<Object, Object> map = new HashMap<>();
+        Map<Object, Object> key = new HashMap<>();
+        map.put(key, "x");
+        key.put("a", map);
+        assertContainerKeyIsRejected(map);
+    }
+
+    public void testDeeplyNestedCollectionKeyIsRejected() {
+        List<Object> key = new ArrayList<>();
+        for (int i = 0; i < 100000; i++) {
+            List<Object> outer = new ArrayList<>();
+            outer.add(key);
+            key = outer;
+        }
+        // a HashMap would call the recursive hashCode() of the key
+        Map<Object, Object> map = new IdentityHashMap<>();
+        map.put(key, "x");
+        assertContainerKeyIsRejected(map);
+    }
+
+    public void testCollectionOrMapKeyIsRejected() {
+        // rejected whether or not it is nested or contains a cycle
+        assertContainerKeyIsRejected(Collections.singletonMap(Arrays.asList("a", "b"), "x"));
+        assertContainerKeyIsRejected(Collections.singletonMap(Collections.singletonMap("a", "b"), "x"));
+    }
+
+    /**
+     * Check that a map with a Collection or Map as a key is rejected, both
+     * when it is converted itself and when it is nested in another structure.
+     */
+    private static void assertContainerKeyIsRejected(Map<?, ?> map) {
+        try {
+            new JSONObject(map);
+            fail("Failure expected on a Collection or Map key");
+        } catch (JSONException ex) {
+            assertContainerKeyMessage(ex);
+        }
+        try {
+            new JSONObject().put("map", map);
+            fail("Failure expected on a Collection or Map key");
+        } catch (JSONException ex) {
+            assertContainerKeyMessage(ex);
+        }
+        try {
+            new JSONArray(Collections.singletonList(map));
+            fail("Failure expected on a Collection or Map key");
+        } catch (JSONException ex) {
+            assertContainerKeyMessage(ex);
+        }
+    }
+
+    private static void assertContainerKeyMessage(JSONException ex) {
+        assertTrue(ex.getMessage(), ex.getMessage().contains("a Collection or Map can't be a key"));
     }
 
     public void testAlternatingMapListNestingBeyondLimitIsRejected() {
