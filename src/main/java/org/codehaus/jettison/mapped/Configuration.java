@@ -96,6 +96,15 @@ public class Configuration {
         this.xmlToJsonNamespaces = xmlToJsonNamespaces;
     }
 
+    /**
+     * Creates a configuration with the given namespace mappings and element lists.
+     *
+     * @param xmlToJsonNamespaces XML namespace to JSON prefix mappings
+     * @param attributesAsElements attribute names that are written as elements instead of
+     *        as JSON properties; entries may be {@link javax.xml.namespace.QName} or
+     *        {@link String} values (see {@link #setAttributesAsElements(List)})
+     * @param ignoredElements element names to ignore
+     */
     public Configuration(Map xmlToJsonNamespaces, List attributesAsElements, List ignoredElements) {
         super();
         this.xmlToJsonNamespaces = xmlToJsonNamespaces;
@@ -109,9 +118,24 @@ public class Configuration {
    public void setIgnoreNamespaces( boolean ignoreNamespaces ) {    
        this.ignoreNamespaces = ignoreNamespaces;
    }
+    /**
+     * Returns the attribute names that are written as elements instead of as JSON
+     * properties, or {@code null} if none are configured.
+     */
     public List getAttributesAsElements() {
         return attributesAsElements;
     }
+    /**
+     * Sets the attribute names that are written as elements instead of as JSON
+     * properties.
+     *
+     * <p>Entries may be {@link javax.xml.namespace.QName} values or {@link String}
+     * values. A String is converted with
+     * {@link javax.xml.namespace.QName#valueOf(String)}, so both {@code "name"} and
+     * {@code "{namespace}name"} are accepted. Any other entry type causes the
+     * {@link MappedNamespaceConvention} constructor to throw an
+     * {@link IllegalArgumentException}.</p>
+     */
     public void setAttributesAsElements(List attributesAsElements) {
         this.attributesAsElements = attributesAsElements;
     }
