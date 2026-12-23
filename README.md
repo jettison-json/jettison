@@ -22,4 +22,8 @@ These can be adjusted globally at application startup:
 - `JSONObject.setGlobalRecursionDepthLimit(int)`
 - `JSONArray.setGlobalArrayLengthLimit(int)`
 
+## Release notes
 
+### Next release
+
+- `JSONObject(Map)` now throws a `JSONException` if the map, or a map nested in it, has a `Collection` or a `Map` as a key. This also applies to the other methods that convert a `Map` or a `Collection`, such as `JSONObject.put(String, Map)` and `JSONArray(Collection)`. Previously such a key was converted with `toString()`, for example to `"[a, b]"`, which could cause a `StackOverflowError` if the key was deeply nested or contained a cycle. To keep the previous behaviour, convert these keys to strings before passing the map to Jettison. Other keys, such as numbers and booleans, are still converted to strings.
