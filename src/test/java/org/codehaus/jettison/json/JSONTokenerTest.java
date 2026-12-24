@@ -141,6 +141,49 @@ public class JSONTokenerTest extends TestCase {
         }
     }
 
+    // https://github.com/jettison-json/jettison/issues/261
+    public void testNegativeNumberLengthLimitIsRejected() {
+        int originalLimit = JSONTokener.getGlobalNumberLengthLimit();
+        try {
+            JSONTokener.setGlobalNumberLengthLimit(-1);
+            fail("Failure expected on a negative number length limit");
+        } catch (IllegalArgumentException ex) {
+            assertEquals("The number length limit can't be negative: -1", ex.getMessage());
+            // the limit in use is kept
+            assertEquals(originalLimit, JSONTokener.getGlobalNumberLengthLimit());
+        } finally {
+            JSONTokener.setGlobalNumberLengthLimit(originalLimit);
+        }
+    }
+
+    // https://github.com/jettison-json/jettison/issues/261
+    public void testZeroNumberLengthLimitMeansNoLimit() throws Exception {
+        int originalLimit = JSONTokener.getGlobalNumberLengthLimit();
+        JSONTokener.setGlobalNumberLengthLimit(0);
+        try {
+            assertEquals(Integer.MAX_VALUE, JSONTokener.getGlobalNumberLengthLimit());
+            String number = digits(JSONTokener.DEFAULT_NUMBER_LENGTH_LIMIT + 1);
+            assertEquals(new BigDecimal(number), bigDecimalTokener(number).nextValue());
+        } finally {
+            JSONTokener.setGlobalNumberLengthLimit(originalLimit);
+        }
+    }
+
+    // https://github.com/jettison-json/jettison/issues/261
+    public void testZeroOrNegativeObjectKeyLimitMeansNoLimit() throws Exception {
+        int originalLimit = JSONTokener.OBJECT_KEY_LIMIT;
+        // it is no limit, not the default one
+        JSONTokener.OBJECT_KEY_LIMIT = 2;
+        try {
+            String json = "{\"a\":1,\"b\":2,\"c\":3}";
+            assertEquals(json, new JSONObject(new JSONTokener(json, 0)).toString());
+            // Apache CXF passes -1 if it has no limit for the keys
+            assertEquals(json, new JSONObject(new JSONTokener(json, -1)).toString());
+        } finally {
+            JSONTokener.OBJECT_KEY_LIMIT = originalLimit;
+        }
+    }
+
     private static JSONTokener bigDecimalTokener(String json) {
         return new JSONTokener(json) {
             {
