@@ -902,10 +902,21 @@ public class JSONArray implements Serializable {
         return this;
     }
 
+    /**
+     * Set the maximum length of a JSONArray, to limit the memory used for
+     * untrusted input. The limit applies to the whole JVM. The default value
+     * is 1000000.
+     * @param newArrayLengthLimit the new array length limit to set, or 0 for no limit
+     * @throws IllegalArgumentException If the limit is negative.
+     */
     public static void setGlobalArrayLengthLimit(int newArrayLengthLimit) {
-        ARRAY_LENGTH_LIMIT = newArrayLengthLimit;
+        ARRAY_LENGTH_LIMIT = JSONObject.checkLimit("array length", newArrayLengthLimit);
     }
 
+    /**
+     * Get the maximum length of a JSONArray. The default value is 1000000.
+     * @return the array length limit, or Integer.MAX_VALUE if there is no limit
+     */
     public static int getGlobalArrayLengthLimit() {
         return ARRAY_LENGTH_LIMIT;
     }

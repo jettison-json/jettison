@@ -22,8 +22,12 @@ These can be adjusted globally at application startup:
 - `JSONObject.setGlobalRecursionDepthLimit(int)`
 - `JSONArray.setGlobalArrayLengthLimit(int)`
 
+A limit of `0` means no limit. A negative limit is rejected with an `IllegalArgumentException`.
+
 ## Release notes
 
 ### Next release
 
 - `JSONObject(Map)` now throws a `JSONException` if the map, or a map nested in it, has a `Collection` or a `Map` as a key. This also applies to the other methods that convert a `Map` or a `Collection`, such as `JSONObject.put(String, Map)` and `JSONArray(Collection)`. Previously such a key was converted with `toString()`, for example to `"[a, b]"`, which could cause a `StackOverflowError` if the key was deeply nested or contained a cycle. To keep the previous behaviour, convert these keys to strings before passing the map to Jettison. Other keys, such as numbers and booleans, are still converted to strings.
+- `JSONObject.setRecursionDepthLimit(int)` and `JSONObject.getRecursionDepthLimit()`, deprecated since 1.5.3, have been removed. They looked like settings for one object, but changed and returned the limit for the whole JVM. Call `JSONObject.setGlobalRecursionDepthLimit(int)` and `JSONObject.getGlobalRecursionDepthLimit()` instead, which have the same effect.
+- `JSONObject.setGlobalRecursionDepthLimit(int)`, `JSONArray.setGlobalArrayLengthLimit(int)` and `JSONTokener.setGlobalNumberLengthLimit(int)` now throw an `IllegalArgumentException` for a negative limit, and `0` now means no limit, as it already does for the object key limit of `JSONTokener(String, int)`. Previously a negative limit was accepted without an error, and `0` rejected any nested object or array, any array that isn't empty, or any number read as a `BigDecimal`. If you set one of these limits to `0` to be as strict as possible, change it to `1`, because `0` now turns the limit off.

@@ -333,6 +333,38 @@ public class JSONObjectTest extends TestCase {
         }
     }
 
+    // https://github.com/jettison-json/jettison/issues/261
+    public void testNegativeRecursionDepthLimitIsRejected() {
+        int originalLimit = JSONObject.getGlobalRecursionDepthLimit();
+        try {
+            JSONObject.setGlobalRecursionDepthLimit(-1);
+            fail("Failure expected on a negative recursion depth limit");
+        } catch (IllegalArgumentException ex) {
+            assertEquals("The recursion depth limit can't be negative: -1", ex.getMessage());
+            // the limit in use is kept
+            assertEquals(originalLimit, JSONObject.getGlobalRecursionDepthLimit());
+        } finally {
+            JSONObject.setGlobalRecursionDepthLimit(originalLimit);
+        }
+    }
+
+    // https://github.com/jettison-json/jettison/issues/261
+    public void testZeroRecursionDepthLimitMeansNoLimit() throws JSONException {
+        int originalLimit = JSONObject.getGlobalRecursionDepthLimit();
+        JSONObject.setGlobalRecursionDepthLimit(0);
+        try {
+            assertEquals(Integer.MAX_VALUE, JSONObject.getGlobalRecursionDepthLimit());
+            int levels = JSONObject.DEFAULT_RECURSION_DEPTH_LIMIT + 100;
+            // serializing, parsing, and converting Maps and Collections
+            String json = nestedObjects(levels).toString();
+            assertNotNull(json);
+            assertEquals(json, new JSONObject(json).toString());
+            assertNotNull(new JSONObject(nestedMapsAndLists(levels)).toString());
+        } finally {
+            JSONObject.setGlobalRecursionDepthLimit(originalLimit);
+        }
+    }
+
     private static JSONObject nestedObjects(int count) throws JSONException {
         JSONObject root = new JSONObject();
         JSONObject current = root;
