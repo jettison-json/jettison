@@ -1675,41 +1675,40 @@ public class JSONObject implements Serializable {
     }
 
     /**
-     * Set the new recursion depth limit to prevent stack overflow issues on deeply nested structures. The default
+     * Set the new recursion depth limit to prevent stack overflow issues on deeply nested structures. The limit
+     * applies to the whole JVM: to parsing, to converting a Map or a Collection, and to serializing. Without a
+     * limit, a structure that is nested too deeply or contains a cycle causes a StackOverflowError. The default
      * value is 500
-     * @param newRecursionDepthLimit the new recursion depth limit to set
+     * @param newRecursionDepthLimit the new recursion depth limit to set, or 0 for no limit
+     * @throws IllegalArgumentException If the limit is negative.
      */
     public static void setGlobalRecursionDepthLimit(int newRecursionDepthLimit) {
-        RECURSION_DEPTH_LIMIT = newRecursionDepthLimit;
-    }
-
-    /**
-     * Set the new recursion depth limit to prevent stack overflow issues on deeply nested structures. The default
-     * value is 500
-     * @param newRecursionDepthLimit the new recursion depth limit to set
-     */
-    @Deprecated
-    public void setRecursionDepthLimit(int newRecursionDepthLimit) {
-        setGlobalRecursionDepthLimit(newRecursionDepthLimit);
+        RECURSION_DEPTH_LIMIT = checkLimit("recursion depth", newRecursionDepthLimit);
     }
 
     /**
      * Get the new recursion depth limit to prevent stack overflow issues on deeply nested structures. The default
      * value is 500
-     * @return the recursion depth limit
+     * @return the recursion depth limit, or Integer.MAX_VALUE if there is no limit
      */
     public static int getGlobalRecursionDepthLimit() {
         return RECURSION_DEPTH_LIMIT;
     }
 
     /**
-     * Get the new recursion depth limit to prevent stack overflow issues on deeply nested structures. The default
-     * value is 500
-     * @return the recursion depth limit
+     * Check a new value for one of the global security limits. No limit is
+     * stored as Integer.MAX_VALUE, so that the code that applies a limit only
+     * has to compare with it.
+     * @param name  The name of the limit, for the exception message.
+     * @param limit The new limit, or 0 for no limit.
+     * @return the limit to store.
+     * @throws IllegalArgumentException If the limit is negative.
      */
-    @Deprecated
-    public int getRecursionDepthLimit() {
-        return getGlobalRecursionDepthLimit();
+    static int checkLimit(String name, int limit) {
+        if (limit < 0) {
+            throw new IllegalArgumentException("The " + name + " limit can't be negative: " + limit);
+        }
+        return limit == 0 ? Integer.MAX_VALUE : limit;
     }
 
      /**
