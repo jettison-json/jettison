@@ -37,13 +37,15 @@ public final class XMLNames {
      * Check that a name taken from a JSON key can name an element or an
      * attribute without becoming markup.
      * @param name The name to check.
-     * @throws XMLStreamException if the name is empty or holds a character
-     *  that can end a name or start markup.
+     * @throws XMLStreamException if the name is empty, holds a character
+     *  that can end a name or start markup, or holds a character that XML
+     *  cannot represent.
      */
     public static void checkName(String name) throws XMLStreamException {
         if (name == null || name.length() == 0 || hasMarkupChar(name)) {
             throw new XMLStreamException("Invalid XML name '" + name + "'");
         }
+        XMLChars.check(name, "name");
     }
 
     /**
@@ -52,12 +54,13 @@ public final class XMLNames {
      * namespace, is allowed.
      * @param prefix The prefix to check.
      * @throws XMLStreamException if the prefix holds a character that can end
-     *  a name or start markup.
+     *  a name or start markup, or that XML cannot represent.
      */
     public static void checkPrefix(String prefix) throws XMLStreamException {
         if (prefix == null || hasMarkupChar(prefix)) {
             throw new XMLStreamException("Invalid XML namespace prefix '" + prefix + "'");
         }
+        XMLChars.check(prefix, "namespace prefix");
     }
 
     private static boolean hasMarkupChar(String name) {
