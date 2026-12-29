@@ -39,6 +39,8 @@ import org.codehaus.jettison.json.JSONObject;
  */
 public class MappedNamespaceConvention implements Convention, NamespaceContext {
 	private static final String DOT_NAMESPACE_SEP = ".";
+	private static final String XMLNS = "xmlns";
+	private static final String XMLNS_PREFIX = XMLNS + ":";
     private Map<Object, Object> xnsToJns = new HashMap<Object, Object>();
     private Map<String, Object> jnsToXns = new HashMap<String, Object>();
     private List<?> attributesAsElements;
@@ -93,6 +95,10 @@ public class MappedNamespaceConvention implements Convention, NamespaceContext {
      */
     public void processAttributesAndNamespaces( Node n, JSONObject object ) throws JSONException {
 
+        // Read in the namespace declarations first, so that the prefixes of the
+        // attributes can be resolved regardless of the order of the keys
+        readNamespaces( n, object );
+
         // Read in the attributes, and stop when there are no more
         for (Iterator<?> itr = object.keys(); itr.hasNext();) {
             String key = (String) itr.next();
@@ -108,22 +114,7 @@ public class MappedNamespaceConvention implements Convention, NamespaceContext {
                 Object o = object.opt( k );
                 //                String value = object.optString( k );
                 k = k.substring( attributeKey.length() );
-                if ( k.equals( "xmlns" ) ) {
-                    // if its a string its a default namespace
-                    if ( o instanceof JSONObject ) {
-                        JSONObject jo = (JSONObject) o;
-                        for (Iterator<?> pitr = jo.keys(); pitr.hasNext();) {
-                            // set namespace if one is specified on this attribute.
-                            String prefix = (String) pitr.next();
-                            String uri = jo.getString( prefix );
-
-                            //                            if ( prefix.equals( "$" ) ) {
-                            //                                prefix = "";
-                            //                            }
-
-                            n.setNamespace( prefix, uri );
-                        }
-                    }
+                if ( k.equals( XMLNS ) ) {
                     // With the 1.0 release, the default behavior was to treat an @xmlns
                     // JSON field name (without a namespace prefix), as the attribute for
                     // the default namespace URI. During JSON->XML serialization, this
@@ -144,7 +135,7 @@ public class MappedNamespaceConvention implements Convention, NamespaceContext {
                         n.setAttribute(name, uri);
                     }
                 }
-                else {
+                else if ( declaredPrefix( k, o ) == null ) {
                     String strValue = o == null ? null : o.toString();
                     QName name = null;
                     // note that a non-prefixed attribute name implies NO namespace,
@@ -153,7 +144,7 @@ public class MappedNamespaceConvention implements Convention, NamespaceContext {
                         name = createQName( k, n );
                     }
                     else {
-                        name = Node.createAttributeName( XMLConstants.NULL_NS_URI, k );
+                        name = prefixedAttributeName( k, n );
                     }
                     n.setAttribute( name, strValue );
                 }
@@ -170,6 +161,102 @@ public class MappedNamespaceConvention implements Convention, NamespaceContext {
                 }
             }
         }
+    }
+
+    /**
+     * Read the namespaces an element declares: the prefix to URI object of an
+     * "@xmlns" key, and the URI an "@xmlns:p" key gives for the prefix p. Both
+     * are read before the attributes, so that the prefix of an attribute key
+     * resolves whichever order the keys are in.
+     * @param n The node of the element.
+     * @param object The JSON object the element is read from.
+     * @throws JSONException If the URI a prefix of an "@xmlns" object is bound
+     *  to is not a string.
+     */
+    private void readNamespaces( Node n, JSONObject object ) throws JSONException {
+
+        for (Iterator<?> itr = object.keys(); itr.hasNext();) {
+            String key = (String) itr.next();
+            String k = key;
+
+            if ( this.supressAtAttributes ) {
+                if ( k.startsWith( attributeKey ) ) {
+                    k = k.substring( attributeKey.length() );
+                }
+            }
+
+            if ( !k.startsWith( attributeKey ) ) {
+                continue;
+            }
+            Object o = object.opt( k );
+            k = k.substring( attributeKey.length() );
+
+            if ( k.equals( XMLNS ) ) {
+                // if its a string its a default namespace
+                if ( o instanceof JSONObject ) {
+                    JSONObject jo = (JSONObject) o;
+                    for (Iterator<?> pitr = jo.keys(); pitr.hasNext();) {
+                        // set namespace if one is specified on this attribute.
+                        String prefix = (String) pitr.next();
+                        String uri = jo.getString( prefix );
+
+                        //                            if ( prefix.equals( "$" ) ) {
+                        //                                prefix = "";
+                        //                            }
+
+                        n.setNamespace( prefix, uri );
+                    }
+                }
+            }
+            else {
+                String prefix = declaredPrefix( k, o );
+                if ( prefix != null ) {
+                    n.setNamespace( prefix, o.toString() );
+                }
+            }
+        }
+    }
+
+    /**
+     * The prefix an "@xmlns:p" key declares, or null if the key declares none.
+     * The key stands for an xmlns:p attribute of the element, which declares a
+     * prefix rather than naming an attribute, so reading it as an attribute
+     * would put a declaration in the output of a consumer that the reader never
+     * reported.
+     * @param name The name from the key.
+     * @param value The value of the key.
+     * @return the prefix, or null.
+     */
+    private static String declaredPrefix( String name, Object value ) {
+
+        if ( value == null || !name.startsWith( XMLNS_PREFIX )
+            || name.length() == XMLNS_PREFIX.length() ) {
+            return null;
+        }
+        return name.substring( XMLNS_PREFIX.length() );
+    }
+
+    /**
+     * The name of an attribute taken from a key that holds no namespace
+     * separator. A colon in such a key stands for a prefix, as it does in the
+     * XML the key is read as, so the name is in the namespace the prefix is
+     * bound to on the element. A prefix with no declaration in scope is left in
+     * the local name, as it was before, since there is no namespace to use.
+     * @param name The name from the key.
+     * @param n The node of the element.
+     * @return the name of the attribute.
+     */
+    private static QName prefixedAttributeName( String name, Node n ) {
+
+        int colon = name.indexOf( ':' );
+        if ( colon != -1 ) {
+            String prefix = name.substring( 0, colon );
+            String uri = n.getNamespaceURI( prefix );
+            if ( uri != null && uri.length() != 0 ) {
+                return new QName( uri, name.substring( colon + 1 ), prefix );
+            }
+        }
+        return Node.createAttributeName( XMLConstants.NULL_NS_URI, name );
     }
 
     /*
