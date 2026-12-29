@@ -273,7 +273,9 @@ public class MappedXMLStreamWriter extends AbstractXMLStreamWriter {
 	                    values = new JSONArray();
 	                    values.put(old);
 	                }
-	                values.put(value);
+	                if (!isIgnoredArrayValue(property, value)) {
+	                    values.put(value);
+	                }
 
 	                object.put(property.getKey(), values);
 	            } else if(getSerializedAsArrays().contains(getPropertyArrayKey(property))) {
@@ -293,6 +295,11 @@ public class MappedXMLStreamWriter extends AbstractXMLStreamWriter {
 	            e.printStackTrace();
 	        }
                 return this;
+	    }
+	    private boolean isIgnoredArrayValue(JSONProperty property, Object value) {
+	        return convention.isIgnoreEmptyArrayValues()
+	            && (value == null || "".equals(value))
+	            && getSerializedAsArrays().contains(getPropertyArrayKey(property));
 	    }
 	}
 	

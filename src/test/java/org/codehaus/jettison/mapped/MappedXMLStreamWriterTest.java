@@ -1636,4 +1636,39 @@ public class MappedXMLStreamWriterTest extends TestCase {
         w.close();
         return strWriter.toString();
     }
+
+    public void testIgnoreEmptyArrayValuesForEveryItem() throws Exception {
+        assertEquals("{\"a\":{\"b\":[]}}", writeArrayItems(true, true, ""));
+        assertEquals("{\"a\":{\"b\":[]}}", writeArrayItems(true, true, "", ""));
+        assertEquals("{\"a\":{\"b\":[\"x\"]}}", writeArrayItems(true, true, "", "x"));
+        assertEquals("{\"a\":{\"b\":[\"x\"]}}", writeArrayItems(true, true, "x", ""));
+        assertEquals("{\"a\":{\"b\":[\"x\",\"y\"]}}", writeArrayItems(true, true, "x", "", "y"));
+    }
+
+    public void testEmptyArrayValuesAreKeptOtherwise() throws Exception {
+        assertEquals("{\"a\":{\"b\":[\"x\",\"\"]}}", writeArrayItems(false, true, "x", ""));
+        // the option only applies to elements serialized as arrays
+        assertEquals("{\"a\":{\"b\":[\"x\",\"\"]}}", writeArrayItems(true, false, "x", ""));
+    }
+
+    private String writeArrayItems(boolean ignoreEmpty, boolean serializeAsArray, String... items) throws Exception {
+        Configuration config = new Configuration();
+        config.setIgnoreEmptyArrayValues(ignoreEmpty);
+        StringWriter strWriter = new StringWriter();
+        MappedXMLStreamWriter w = new MappedXMLStreamWriter(new MappedNamespaceConvention(config), strWriter);
+        if (serializeAsArray) {
+            w.serializeAsArray("b");
+        }
+        w.writeStartDocument();
+        w.writeStartElement("a");
+        for (String item : items) {
+            w.writeStartElement("b");
+            w.writeCharacters(item);
+            w.writeEndElement();
+        }
+        w.writeEndElement();
+        w.writeEndDocument();
+        w.close();
+        return strWriter.toString();
+    }
 }
