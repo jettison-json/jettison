@@ -344,7 +344,7 @@ public class MappedNamespaceConvention implements Convention, NamespaceContext {
         for (Iterator<?> itr = attributesAsElements.iterator(); itr.hasNext();) {
             QName q = (QName) itr.next();
 
-            if ( q.getNamespaceURI().equals( ns ) && q.getLocalPart().equals( local ) ) {
+            if ( q.getNamespaceURI().equals( ns == null ? "" : ns ) && q.getLocalPart().equals( local ) ) {
                 return true;
             }
         }

@@ -89,4 +89,30 @@ public class MappedNamespaceConventionAttributesTest extends TestCase {
             assertTrue(expected.getMessage().contains("5"));
         }
     }
+
+    private String writeWithTwoArgAttribute(List attributes) throws Exception {
+        Configuration c = new Configuration();
+        c.setAttributesAsElements(attributes);
+        MappedNamespaceConvention con = new MappedNamespaceConvention(c);
+        StringWriter strWriter = new StringWriter();
+        AbstractXMLStreamWriter w = new MappedXMLStreamWriter(con, strWriter);
+        w.writeStartDocument();
+        w.writeStartElement("r");
+        w.writeAttribute("a", "1");
+        w.writeEndElement();
+        w.writeEndDocument();
+        w.close();
+        strWriter.close();
+        return strWriter.toString();
+    }
+
+    public void testTwoArgStringAttributeAsElement() throws Exception {
+        assertEquals("{\"r\":{\"a\":1}}",
+            writeWithTwoArgAttribute(Arrays.asList("a")));
+    }
+
+    public void testTwoArgQNameAttributeAsElement() throws Exception {
+        assertEquals("{\"r\":{\"a\":1}}",
+            writeWithTwoArgAttribute(Arrays.asList(new QName("a"))));
+    }
 }
