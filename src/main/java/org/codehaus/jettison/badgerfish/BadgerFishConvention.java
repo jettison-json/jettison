@@ -60,7 +60,9 @@ public class BadgerFishConvention implements Convention {
                 k = k.substring(1);
                 if (!k.equals("xmlns")) {
                     Object o = object.opt(key);
-                    String strValue = o == null ? null : o.toString();
+                    // getString() limits the depth of a Collection or Map put as an Object
+                    String strValue = o == null || o instanceof String
+                        ? (String) o : object.getString(key);
                     QName name = null;
                     // note that a non-prefixed attribute name implies NO namespace,
                     // i.e. as opposed to the in-scope default namespace
