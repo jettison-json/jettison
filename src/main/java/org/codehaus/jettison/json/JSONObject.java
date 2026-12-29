@@ -25,6 +25,7 @@ import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -680,7 +681,7 @@ public class JSONObject implements Serializable {
      * @throws   JSONException if the key is not found.
      */
     public String getString(String key) throws JSONException {
-        return get(key).toString();
+        return textOf(get(key), 0);
     }
 
 
@@ -998,7 +999,8 @@ public class JSONObject implements Serializable {
     /**
      * Get an optional string associated with a key.
      * It returns the defaultValue if there is no such key, or if the value
-     * is an explicit JSON null.
+     * is an explicit JSON null, or a Collection or Map that is nested more
+     * deeply than the global recursion depth limit.
      *
      * @param key   A key string.
      * @param defaultValue     The default.
@@ -1006,7 +1008,7 @@ public class JSONObject implements Serializable {
      */
     public String optString(String key, String defaultValue) {
         Object o = opt(key);
-        return o != null && o != EXPLICIT_NULL ? o.toString() : defaultValue;
+        return o != null && o != EXPLICIT_NULL ? optTextOf(o, defaultValue) : defaultValue;
     }
 
 
@@ -1384,6 +1386,91 @@ public class JSONObject implements Serializable {
 
 
     /**
+     * Get the toString() text of a value. A Collection or a Map that was put as
+     * an Object is stored as it is, and its toString() calls that of the values
+     * nested in it, with no limit on the depth. So the nesting is checked first,
+     * as deep nesting or a cycle would cause a StackOverflowError.
+     * @param value The value, which isn't null.
+     * @param depth The nesting depth of the value (0 for the top level).
+     * @return the text.
+     * @throws JSONException If the value is nested more deeply than the global
+     *  recursion depth limit (for example because it contains a cycle).
+     */
+    static String textOf(Object value, int depth) throws JSONException {
+        if (value instanceof Collection || value instanceof Map) {
+            checkNesting(value, depth, new IdentityHashMap<Object, Integer>());
+        }
+        return value.toString();
+    }
+
+
+    /**
+     * Get the toString() text of a value, or the default value if it's nested
+     * too deeply, for the methods that don't throw a JSONException.
+     */
+    static String optTextOf(Object value, String defaultValue) {
+        try {
+            return textOf(value, 0);
+        } catch (JSONException e) {
+            return defaultValue;
+        }
+    }
+
+
+    /**
+     * Check the nesting depth of a Collection, Map, JSONArray or JSONObject and
+     * of the values in it. JSONObjects and JSONArrays are included as their
+     * toString() starts again at depth 0 when a Collection or Map calls it.
+     * @param container The value to check.
+     * @param depth The nesting depth of the value.
+     * @param heights The number of levels nested in each value checked so far,
+     *  so that a value that occurs many times is only checked once.
+     * @return the number of levels nested in the value.
+     * @throws JSONException If the depth exceeds the global recursion depth limit.
+     */
+    private static int checkNesting(Object container, int depth, Map<Object, Integer> heights)
+            throws JSONException {
+        checkSerializationDepth(depth);
+        Integer known = heights.get(container);
+        if (known != null) {
+            checkSerializationDepth(depth + known);
+            return known;
+        }
+        int height = 0;
+        if (container instanceof Map || container instanceof JSONObject) {
+            Map<?, ?> map = container instanceof Map
+                ? (Map<?, ?>) container : ((JSONObject) container).myHashMap;
+            for (Map.Entry<?, ?> entry : map.entrySet()) {
+                height = Math.max(height, checkNested(container, entry.getKey(), depth, heights));
+                height = Math.max(height, checkNested(container, entry.getValue(), depth, heights));
+            }
+        } else {
+            Collection<?> values = container instanceof Collection
+                ? (Collection<?>) container : ((JSONArray) container).values();
+            for (Object value : values) {
+                height = Math.max(height, checkNested(container, value, depth, heights));
+            }
+        }
+        heights.put(container, height);
+        return height;
+    }
+
+
+    private static int checkNested(Object container, Object value, int depth, Map<Object, Integer> heights)
+            throws JSONException {
+        if (value instanceof JSONObject || value instanceof JSONArray) {
+            return 1 + checkNesting(value, depth + 1, heights);
+        }
+        // the toString() of a Collection or a Map that directly contains itself
+        // writes "(this Collection)" or "(this Map)" rather than recursing
+        if ((value instanceof Collection || value instanceof Map) && value != container) {
+            return 1 + checkNesting(value, depth + 1, heights);
+        }
+        return 0;
+    }
+
+
+    /**
      * Make a prettyprinted JSON text of this JSONObject.
      * @param indentFactor The number of spaces to add to each level of
      *  indentation.
@@ -1561,7 +1648,7 @@ public class JSONObject implements Serializable {
         if (value instanceof JSONArray) {
             return ((JSONArray)value).toCompactString(depth);
         }
-        return quote(value.toString(), escapeForwardSlash);
+        return quote(textOf(value, depth), escapeForwardSlash);
     }
 
 
@@ -1639,7 +1726,7 @@ public class JSONObject implements Serializable {
         if (value instanceof JSONArray) {
             return ((JSONArray)value).toString(indentFactor, indent, depth);
         }
-        return quote(value.toString(), escapeForwardSlash);
+        return quote(textOf(value, depth), escapeForwardSlash);
     }
 
 
@@ -1764,7 +1851,7 @@ public class JSONObject implements Serializable {
                 } else if (v instanceof JSONArray) {
                     ((JSONArray)v).write(writer, depth + 1);
                 } else if (!mayBeDropSimpleElement) {
-                	writer.write(valueToString(v, escapeForwardSlashAlways));
+                	writer.write(valueToString(v, escapeForwardSlashAlways, depth + 1));
                 }
                 if (!mayBeDropSimpleElement) {
                     b = true;
