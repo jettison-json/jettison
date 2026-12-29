@@ -1,5 +1,5 @@
 Jettison is a Java library for converting XML to JSON and vice-versa with the help of StAX (https://en.wikipedia.org/wiki/StAX).
-It implements XMLStreamWriter and XMLStreamReader and supports Mapped and BadgerFish conventions. Latest release is 1.5.7.
+It implements XMLStreamWriter and XMLStreamReader and supports Mapped and BadgerFish conventions. Latest release is 1.5.8.
 
 For example, with a Mapped convention, JAXB processes JAXB beans and emits XMLStreamWriter events which are processed by Jettison
 with the XML data being converted to JSON. Likewise, when it reads JSON, it reports XMLStreamReader events for JAXB to populate JAXB
@@ -25,5 +25,7 @@ These can be adjusted globally at application startup:
 ## Release notes
 
 ### Next release
+
+- A `Collection` or a `Map` that is put as an `Object`, for example with `JSONObject.put(String, Object)`, `accumulate`, `append` or `JSONArray.put(Object)`, is now covered by the recursion depth limit when it is converted to text. If it is nested too deeply or contains a cycle, `toString(int)`, `write(Writer)` and `getString` throw a `JSONException`, `toString()` returns `null` and `optString` returns the default value. The Mapped and BadgerFish readers throw an `XMLStreamException`, or a `JSONException` from their constructors, if they read such a value from a `JSONObject`. Previously this could cause a `StackOverflowError`. The text written for other values is unchanged.
 
 - `JSONObject(Map)` now throws a `JSONException` if the map, or a map nested in it, has a `Collection` or a `Map` as a key. This also applies to the other methods that convert a `Map` or a `Collection`, such as `JSONObject.put(String, Map)` and `JSONArray(Collection)`. Previously such a key was converted with `toString()`, for example to `"[a, b]"`, which could cause a `StackOverflowError` if the key was deeply nested or contained a cycle. To keep the previous behaviour, convert these keys to strings before passing the map to Jettison. Other keys, such as numbers and booleans, are still converted to strings.

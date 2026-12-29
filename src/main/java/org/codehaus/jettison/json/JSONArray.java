@@ -397,7 +397,7 @@ public class JSONArray implements Serializable {
      * @throws JSONException If there is no value for the index.
      */
     public String getString(int index) throws JSONException {
-        return get(index).toString();
+        return JSONObject.textOf(get(index), 0);
     }
 
 
@@ -647,7 +647,8 @@ public class JSONArray implements Serializable {
     /**
      * Get the optional string associated with an index.
      * The defaultValue is returned if the key is not found, or if the value
-     * is an explicit JSON null.
+     * is an explicit JSON null, or a Collection or Map that is nested more
+     * deeply than the global recursion depth limit.
      *
      * @param index The index must be between 0 and length() - 1.
      * @param defaultValue     The default value.
@@ -655,7 +656,7 @@ public class JSONArray implements Serializable {
      */
     public String optString(int index, String defaultValue) {
         Object o = opt(index);
-        return o != null && o != JSONObject.EXPLICIT_NULL ? o.toString() : defaultValue;
+        return o != null && o != JSONObject.EXPLICIT_NULL ? JSONObject.optTextOf(o, defaultValue) : defaultValue;
     }
 
 
@@ -902,6 +903,11 @@ public class JSONArray implements Serializable {
         return this;
     }
 
+    /** Get the values of the array, not a copy, to check how deeply they're nested. */
+    Collection<?> values() {
+        return this.myArrayList;
+    }
+
     public static void setGlobalArrayLengthLimit(int newArrayLengthLimit) {
         ARRAY_LENGTH_LIMIT = newArrayLengthLimit;
     }
@@ -1122,7 +1128,7 @@ public class JSONArray implements Serializable {
                 } else if (v instanceof JSONArray) {
                     ((JSONArray)v).write(writer, depth + 1);
                 } else {
-                    writer.write(JSONObject.valueToString(v, escapeForwardSlashAlways));
+                    writer.write(JSONObject.valueToString(v, escapeForwardSlashAlways, depth + 1));
                 }
                 b = true;
             }
