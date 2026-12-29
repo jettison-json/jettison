@@ -107,6 +107,7 @@ public class MappedNamespaceConvention implements Convention, NamespaceContext {
             if ( k.startsWith( attributeKey ) ) {
                 Object o = object.opt( k );
                 //                String value = object.optString( k );
+                String objectKey = k;
                 k = k.substring( attributeKey.length() );
                 if ( k.equals( "xmlns" ) ) {
                     // if its a string its a default namespace
@@ -145,7 +146,9 @@ public class MappedNamespaceConvention implements Convention, NamespaceContext {
                     }
                 }
                 else {
-                    String strValue = o == null ? null : o.toString();
+                    // getString() limits the depth of a Collection or Map put as an Object
+                    String strValue = o == null || o instanceof String
+                        ? (String) o : object.getString( objectKey );
                     QName name = null;
                     // note that a non-prefixed attribute name implies NO namespace,
                     // i.e. as opposed to the in-scope default namespace

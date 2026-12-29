@@ -115,11 +115,13 @@ public class BadgerFishXMLStreamReader extends AbstractXMLStreamReader {
                 JSONArray arr = (JSONArray)newObj;
                 StringBuilder buf = new StringBuilder();
                 for (int i = 0; i < arr.length(); i++) {
-                    buf.append(arr.get(i));
+                    // getString() limits the depth of a Collection or Map put as an Object
+                    buf.append(arr.getString(i));
                 }
                 currentText = buf.toString();
             } else {
-                currentText = newObj == null ? null : newObj.toString();
+                // the text of an element is always a value of its object
+                currentText = newObj == null ? null : node.getObject().getString(nextKey);
             }
             return true;
         } else if (newObj instanceof JSONObject) {

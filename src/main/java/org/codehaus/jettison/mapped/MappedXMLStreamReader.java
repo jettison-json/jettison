@@ -84,7 +84,8 @@ public class MappedXMLStreamReader extends AbstractXMLStreamReader {
             if (emptyArray) {
                 currentValue = "";
             } else {
-                currentValue = JSONObject.NULL.equals(top) ? null : top.toString();
+                // getString() limits the depth of a Collection or Map put as an Object
+                currentValue = JSONObject.NULL.equals(top) ? null : obj.getString(rootName);
                 if (currentValue == null) {
                     nullValueNode = node;
                 }
@@ -252,9 +253,16 @@ public class MappedXMLStreamReader extends AbstractXMLStreamReader {
                     event = START_ELEMENT;
                     return;
                 } else {
+                    // getString() limits the depth of a Collection or Map put as an Object
+                    String text = null;
+                    if (!JSONObject.NULL.equals(newObj)) {
+                        text = node.getArray() != null
+                            ? node.getArray().getString(node.getArrayIndex() - 1)
+                            : node.getObject().getString(nextKey);
+                    }
                     node = new Node(nextKey, con);
                     nodes.push(node);
-                    currentValue = JSONObject.NULL.equals(newObj) ? null : newObj.toString();
+                    currentValue = text;
                     if (currentValue == null) {
                         nullValueNode = node;
                     }
@@ -390,7 +398,7 @@ public class MappedXMLStreamReader extends AbstractXMLStreamReader {
             if (text == null) {
                 text = new StringBuilder();
             }
-            text.append(part.toString());
+            text.append(parts.getString(i));
         }
         return text == null ? null : text.toString();
     }
