@@ -93,12 +93,12 @@ public class Configuration {
     
     public Configuration(Map xmlToJsonNamespaces) {
         super();
-        this.xmlToJsonNamespaces = xmlToJsonNamespaces;
+        this.xmlToJsonNamespaces = emptyIfNull(xmlToJsonNamespaces);
     }
 
     public Configuration(Map xmlToJsonNamespaces, List attributesAsElements, List ignoredElements) {
         super();
-        this.xmlToJsonNamespaces = xmlToJsonNamespaces;
+        this.xmlToJsonNamespaces = emptyIfNull(xmlToJsonNamespaces);
         this.attributesAsElements = attributesAsElements;
         this.ignoredElements = ignoredElements;
     }
@@ -125,7 +125,11 @@ public class Configuration {
         return xmlToJsonNamespaces;
     }
     public void setXmlToJsonNamespaces(Map xmlToJsonNamespaces) {
-        this.xmlToJsonNamespaces = xmlToJsonNamespaces;
+        this.xmlToJsonNamespaces = emptyIfNull(xmlToJsonNamespaces);
+    }
+
+    private static Map emptyIfNull(Map map) {
+        return map == null ? new HashMap() : map;
     }
 
     public TypeConverter getTypeConverter() {
