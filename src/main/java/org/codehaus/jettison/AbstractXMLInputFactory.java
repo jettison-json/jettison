@@ -25,6 +25,7 @@ import javax.xml.stream.XMLReporter;
 import javax.xml.stream.XMLResolver;
 import javax.xml.stream.XMLStreamException;
 import javax.xml.stream.XMLStreamReader;
+import javax.xml.stream.util.StreamReaderDelegate;
 import javax.xml.stream.util.XMLEventAllocator;
 import javax.xml.transform.Source;
 import javax.xml.transform.stream.StreamSource;
@@ -51,12 +52,30 @@ public abstract class AbstractXMLInputFactory extends XMLInputFactory {
     }
 
     
-    public XMLStreamReader createFilteredReader(XMLStreamReader arg0, StreamFilter arg1) throws XMLStreamException {
-        // TODO Auto-generated method stub
-        return null;
+    /**
+     * Starts at the current event if accepted, otherwise at the first accepted
+     * event or the end of the document. {@link XMLStreamReader#next()} stops
+     * at END_DOCUMENT even if the filter rejects it.
+     * <p>
+     * {@link XMLStreamReader#nextTag()} filters the tags returned by the
+     * underlying reader. That reader determines how to handle non-tag content
+     * and may throw an XMLStreamException before returning another tag.
+     * <p>
+     * Explicit calls to {@link XMLStreamReader#getElementText()} read the
+     * underlying element text even when the filter excludes text events.
+     * The underlying reader determines the position after the call.
+     * Filtering resumes on the next call to next() or nextTag().
+     */
+    @Override
+    public XMLStreamReader createFilteredReader(XMLStreamReader reader, StreamFilter filter)
+            throws XMLStreamException {
+        FilteredStreamReader filtered = new FilteredStreamReader(reader, filter);
+        if (filtered.getEventType() != XMLStreamReader.END_DOCUMENT && !filter.accept(filtered)) {
+            filtered.next();
+        }
+        return filtered;
     }
 
-    
     public XMLEventReader createXMLEventReader(InputStream arg0, String encoding) throws XMLStreamException {
         // TODO Auto-generated method stub
         return null;
@@ -290,4 +309,31 @@ public abstract class AbstractXMLInputFactory extends XMLInputFactory {
         
     }
 
+    private static final class FilteredStreamReader extends StreamReaderDelegate {
+        private final StreamFilter filter;
+
+        FilteredStreamReader(XMLStreamReader reader, StreamFilter filter) {
+            super(reader);
+            this.filter = filter;
+        }
+
+        @Override
+        public int next() throws XMLStreamException {
+            int event = super.next();
+            // Both Jettison readers can return END_DOCUMENT repeatedly.
+            while (event != END_DOCUMENT && !filter.accept(this)) {
+                event = super.next();
+            }
+            return event;
+        }
+
+        @Override
+        public int nextTag() throws XMLStreamException {
+            int tag = super.nextTag();
+            while (!filter.accept(this)) {
+                tag = super.nextTag();
+            }
+            return tag;
+        }
+    }
 }
