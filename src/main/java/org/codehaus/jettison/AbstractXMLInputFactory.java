@@ -18,6 +18,7 @@ package org.codehaus.jettison;
 import java.io.*;
 
 import javax.xml.stream.EventFilter;
+import javax.xml.stream.Location;
 import javax.xml.stream.StreamFilter;
 import javax.xml.stream.XMLEventReader;
 import javax.xml.stream.XMLInputFactory;
@@ -25,10 +26,12 @@ import javax.xml.stream.XMLReporter;
 import javax.xml.stream.XMLResolver;
 import javax.xml.stream.XMLStreamException;
 import javax.xml.stream.XMLStreamReader;
+import javax.xml.stream.util.StreamReaderDelegate;
 import javax.xml.stream.util.XMLEventAllocator;
 import javax.xml.transform.Source;
 import javax.xml.transform.stream.StreamSource;
 
+import org.codehaus.jettison.json.JSONException;
 import org.codehaus.jettison.json.JSONTokener;
 
 public abstract class AbstractXMLInputFactory extends XMLInputFactory {
@@ -51,12 +54,30 @@ public abstract class AbstractXMLInputFactory extends XMLInputFactory {
     }
 
     
-    public XMLStreamReader createFilteredReader(XMLStreamReader arg0, StreamFilter arg1) throws XMLStreamException {
-        // TODO Auto-generated method stub
-        return null;
+    /**
+     * Starts at the current event if accepted, otherwise at the first accepted
+     * event or the end of the document. {@link XMLStreamReader#next()} stops
+     * at END_DOCUMENT even if the filter rejects it.
+     * <p>
+     * {@link XMLStreamReader#nextTag()} filters the tags returned by the
+     * underlying reader. That reader determines how to handle non-tag content
+     * and may throw an XMLStreamException before returning another tag.
+     * <p>
+     * Explicit calls to {@link XMLStreamReader#getElementText()} read the
+     * underlying element text even when the filter excludes text events.
+     * The underlying reader determines the position after the call.
+     * Filtering resumes on the next call to next() or nextTag().
+     */
+    @Override
+    public XMLStreamReader createFilteredReader(XMLStreamReader reader, StreamFilter filter)
+            throws XMLStreamException {
+        FilteredStreamReader filtered = new FilteredStreamReader(reader, filter);
+        if (filtered.getEventType() != XMLStreamReader.END_DOCUMENT && !filter.accept(filtered)) {
+            filtered.next();
+        }
+        return filtered;
     }
 
-    
     public XMLEventReader createXMLEventReader(InputStream arg0, String encoding) throws XMLStreamException {
         // TODO Auto-generated method stub
         return null;
@@ -229,17 +250,51 @@ public abstract class AbstractXMLInputFactory extends XMLInputFactory {
     }
 
     
-    public XMLStreamReader createXMLStreamReader(String systemId, InputStream arg1) throws XMLStreamException {
-        // How (if) should the system id be used?
-        return createXMLStreamReader(arg1, null);
+    @Override
+    public XMLStreamReader createXMLStreamReader(String systemId, InputStream in) throws XMLStreamException {
+        return withSystemId(systemId, () -> createXMLStreamReader(in, null));
     }
 
-    
-    public XMLStreamReader createXMLStreamReader(String systemId, Reader r) throws XMLStreamException {
-        return createXMLStreamReader(r);
+    @Override
+    public XMLStreamReader createXMLStreamReader(String systemId, Reader reader) throws XMLStreamException {
+        return withSystemId(systemId, () -> createXMLStreamReader(reader));
     }
 
-    
+    private interface ReaderCreation {
+        XMLStreamReader create() throws XMLStreamException;
+    }
+
+    // The ID is per-document metadata. Never open it or store it on the shared factory.
+    private static XMLStreamReader withSystemId(String systemId, ReaderCreation creation) throws XMLStreamException {
+        if (systemId == null) {
+            return creation.create();
+        }
+        try {
+            XMLStreamReader reader = creation.create();
+            if (reader instanceof AbstractXMLStreamReader) {
+                ((AbstractXMLStreamReader) reader).setSystemId(systemId);
+            }
+            return reader;
+        } catch (XMLStreamException ex) {
+            // JSON is parsed before the reader exists. BadgerFish has no Location at this point.
+            if (!(ex.getNestedException() instanceof JSONException)) {
+                throw ex;
+            }
+            JSONException error = (JSONException) ex.getNestedException();
+            if (error.getColumn() == -1) {
+                // The error has no position, e.g. if the recursion depth limit was reached
+                throw ex;
+            }
+            Location location = AbstractXMLStreamReader.createLocation(systemId, error.getLine(), error.getColumn());
+            XMLStreamException located = new XMLStreamException(error.getMessage(), location, error);
+            // Older JDKs set only the nested exception in the location constructor.
+            if (located.getCause() == null) {
+                located.initCause(error);
+            }
+            throw located;
+        }
+    }
+
     public XMLEventAllocator getEventAllocator() {
         // TODO Auto-generated method stub
         return null;
@@ -290,4 +345,31 @@ public abstract class AbstractXMLInputFactory extends XMLInputFactory {
         
     }
 
+    private static final class FilteredStreamReader extends StreamReaderDelegate {
+        private final StreamFilter filter;
+
+        FilteredStreamReader(XMLStreamReader reader, StreamFilter filter) {
+            super(reader);
+            this.filter = filter;
+        }
+
+        @Override
+        public int next() throws XMLStreamException {
+            int event = super.next();
+            // Both Jettison readers can return END_DOCUMENT repeatedly.
+            while (event != END_DOCUMENT && !filter.accept(this)) {
+                event = super.next();
+            }
+            return event;
+        }
+
+        @Override
+        public int nextTag() throws XMLStreamException {
+            int tag = super.nextTag();
+            while (!filter.accept(this)) {
+                tag = super.nextTag();
+            }
+            return tag;
+        }
+    }
 }
