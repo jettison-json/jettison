@@ -154,8 +154,7 @@ public class MappedXMLStreamWriter extends AbstractXMLStreamWriter {
 				}
 				if (getSerializedAsArrays().contains(getPropertyArrayKey(property))) {
 				    JSONArray values = new JSONArray();
-				    if (!convention.isIgnoreEmptyArrayValues() 
-				    		|| (!emptyString && value != null)) {
+				    if (!isIgnoredArrayValue(value)) {
 				    	values.put(value);
 				    }
 					value = values;
@@ -273,16 +272,17 @@ public class MappedXMLStreamWriter extends AbstractXMLStreamWriter {
 	                    values = new JSONArray();
 	                    values.put(old);
 	                }
-	                values.put(value);
+	                if (!isIgnoredArrayValue(value)
+	                        || !getSerializedAsArrays().contains(getPropertyArrayKey(property))) {
+	                    values.put(value);
+	                }
 
 	                object.put(property.getKey(), values);
 	            } else if(getSerializedAsArrays().contains(getPropertyArrayKey(property))) {
 	                JSONArray values = new JSONArray();
-	                boolean emptyString = value instanceof String && ((String)value).isEmpty();
-	                if (!convention.isIgnoreEmptyArrayValues()  
-				    		|| (!emptyString && value != null)) {
-				    	values.put(value);
-				    }
+	                if (!isIgnoredArrayValue(value)) {
+	                    values.put(value);
+	                }
 	                object.put(property.getKey(), values);
 	            } else {
 	                // Add the property directly.
@@ -301,6 +301,10 @@ public class MappedXMLStreamWriter extends AbstractXMLStreamWriter {
 		this.convention = convention;
 		this.writer = writer;
 		this.namespaceContext = convention;
+	}
+
+	private boolean isIgnoredArrayValue(Object value) {
+		return convention.isIgnoreEmptyArrayValues() && (value == null || "".equals(value));
 	}
 
 	private String getPropertyArrayKey(JSONProperty property) {

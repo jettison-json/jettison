@@ -1636,4 +1636,74 @@ public class MappedXMLStreamWriterTest extends TestCase {
         w.close();
         return strWriter.toString();
     }
+
+    public void testIgnoreEmptyArrayValuesForEveryItem() throws Exception {
+        assertEquals("{\"a\":{\"b\":[]}}", writeArrayItems(true, true, ""));
+        assertEquals("{\"a\":{\"b\":[]}}", writeArrayItems(true, true, "", ""));
+        assertEquals("{\"a\":{\"b\":[\"x\"]}}", writeArrayItems(true, true, "", "x"));
+        assertEquals("{\"a\":{\"b\":[\"x\"]}}", writeArrayItems(true, true, "x", ""));
+        assertEquals("{\"a\":{\"b\":[\"x\",\"y\"]}}", writeArrayItems(true, true, "x", "", "y"));
+    }
+
+    public void testEmptyArrayValuesAreKeptOtherwise() throws Exception {
+        assertEquals("{\"a\":{\"b\":[\"x\",\"\"]}}", writeArrayItems(false, true, "x", ""));
+        // the option only applies to elements serialized as arrays
+        assertEquals("{\"a\":{\"b\":[\"x\",\"\"]}}", writeArrayItems(true, false, "x", ""));
+    }
+
+    public void testIgnoreNullArrayValues() throws Exception {
+        Configuration config = new Configuration();
+        config.setIgnoreEmptyArrayValues(true);
+        // with writeNullAsString (the default), null is written as the string "null"
+        assertEquals("{\"a\":{\"b\":[\"x\",\"null\"]}}", writeArrayItems(config, true, "x", "null"));
+
+        config.setWriteNullAsString(false);
+        assertEquals("{\"a\":{\"b\":[]}}", writeArrayItems(config, true, "null"));
+        assertEquals("{\"a\":{\"b\":[\"x\"]}}", writeArrayItems(config, true, "x", "null"));
+        assertEquals("{\"a\":{\"b\":[\"x\",\"y\"]}}", writeArrayItems(config, true, "x", "null", "y"));
+
+        config.setIgnoreEmptyArrayValues(false);
+        assertEquals("{\"a\":{\"b\":[\"x\",null]}}", writeArrayItems(config, true, "x", "null"));
+    }
+
+    public void testIgnoreEmptyArrayValuesAfterOtherElement() throws Exception {
+        Configuration config = new Configuration();
+        config.setIgnoreEmptyArrayValues(true);
+        StringWriter strWriter = new StringWriter();
+        MappedXMLStreamWriter w = new MappedXMLStreamWriter(new MappedNamespaceConvention(config), strWriter);
+        w.serializeAsArray("b");
+        w.writeStartDocument();
+        w.writeStartElement("a");
+        w.writeEmptyElement("c");
+        w.writeEmptyElement("b");
+        w.writeEndElement();
+        w.writeEndDocument();
+        w.close();
+        assertEquals("{\"a\":{\"c\":\"\",\"b\":[]}}", strWriter.toString());
+    }
+
+    private String writeArrayItems(boolean ignoreEmpty, boolean serializeAsArray, String... items) throws Exception {
+        Configuration config = new Configuration();
+        config.setIgnoreEmptyArrayValues(ignoreEmpty);
+        return writeArrayItems(config, serializeAsArray, items);
+    }
+
+    private String writeArrayItems(Configuration config, boolean serializeAsArray, String... items) throws Exception {
+        StringWriter strWriter = new StringWriter();
+        MappedXMLStreamWriter w = new MappedXMLStreamWriter(new MappedNamespaceConvention(config), strWriter);
+        if (serializeAsArray) {
+            w.serializeAsArray("b");
+        }
+        w.writeStartDocument();
+        w.writeStartElement("a");
+        for (String item : items) {
+            w.writeStartElement("b");
+            w.writeCharacters(item);
+            w.writeEndElement();
+        }
+        w.writeEndElement();
+        w.writeEndDocument();
+        w.close();
+        return strWriter.toString();
+    }
 }

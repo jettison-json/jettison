@@ -26,6 +26,8 @@ These can be adjusted globally at application startup:
 
 ### Next release
 
+- `Configuration.setIgnoreEmptyArrayValues(true)` now leaves empty values out of the whole array for elements serialized as arrays. Previously it only applied to the first item, so later empty strings, and nulls when `writeNullAsString` is `false`, were still written. Arrays can now be shorter for users who enable this option, including through the `JSONProvider` of Apache CXF. The option is off by default, and the default output is unchanged.
+
 - The Mapped and BadgerFish input factories now return a working filtered reader from `createFilteredReader(XMLStreamReader, StreamFilter)` instead of `null` (#258).
 
 - A `Collection` or a `Map` that is put as an `Object`, for example with `JSONObject.put(String, Object)`, `accumulate`, `append` or `JSONArray.put(Object)`, is now covered by the recursion depth limit when it is converted to text. If it is nested too deeply or contains a cycle, `toString(int)`, `write(Writer)` and `getString` throw a `JSONException`, `toString()` returns `null` and `optString` returns the default value. The Mapped and BadgerFish readers throw an `XMLStreamException`, or a `JSONException` from their constructors, if they read such a value from a `JSONObject`. Previously this could cause a `StackOverflowError`. The text written for other values is unchanged.

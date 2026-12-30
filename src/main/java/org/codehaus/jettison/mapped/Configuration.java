@@ -241,6 +241,15 @@ public class Configuration {
 	public boolean isIgnoreEmptyArrayValues() {
 		return ignoreEmptyArrayValues;
 	}
+
+	/**
+	 * Set this to true for MappedXMLStreamWriter to leave empty values out of the
+	 * arrays it writes: empty strings, and nulls when writeNullAsString is false.
+	 * An array with no other values is written as []. This only applies to elements
+	 * serialized as arrays (see MappedXMLStreamWriter.serializeAsArray()), and not
+	 * to other elements that become an array because they are repeated. By default
+	 * (false), empty values are written.
+	 */
 	public void setIgnoreEmptyArrayValues(boolean ignoreEmptyArrayValues) {
 		this.ignoreEmptyArrayValues = ignoreEmptyArrayValues;
 	}
