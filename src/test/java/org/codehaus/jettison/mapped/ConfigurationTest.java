@@ -15,6 +15,7 @@ package org.codehaus.jettison.mapped;
 
 import java.io.StringReader;
 import java.io.StringWriter;
+import java.lang.reflect.InvocationTargetException;
 import java.util.Map;
 
 import javax.xml.stream.XMLStreamReader;
@@ -23,6 +24,76 @@ import javax.xml.stream.XMLStreamWriter;
 import junit.framework.TestCase;
 
 public class ConfigurationTest extends TestCase {
+
+    private static final String CONVERTER_PROPERTY = "jettison.mapped.typeconverter.class";
+
+    private String savedConverter;
+
+    protected void setUp() {
+        savedConverter = System.getProperty(CONVERTER_PROPERTY);
+    }
+
+    protected void tearDown() {
+        if (savedConverter == null) {
+            System.clearProperty(CONVERTER_PROPERTY);
+        } else {
+            System.setProperty(CONVERTER_PROPERTY, savedConverter);
+        }
+    }
+
+    public void testDefaultConverter() {
+        System.clearProperty(CONVERTER_PROPERTY);
+        assertEquals(DefaultConverter.class, new Configuration().getTypeConverter().getClass());
+
+        System.setProperty(CONVERTER_PROPERTY, "");
+        assertEquals(DefaultConverter.class, new Configuration().getTypeConverter().getClass());
+    }
+
+    public void testConverterFromSystemProperty() {
+        System.setProperty(CONVERTER_PROPERTY, SimpleConverter.class.getName());
+        assertEquals(SimpleConverter.class, new Configuration().getTypeConverter().getClass());
+    }
+
+    public void testMissingConverterClass() {
+        assertInvalidConverter("no.such.Converter", ClassNotFoundException.class);
+    }
+
+    public void testConverterClassOfAnotherType() {
+        assertInvalidConverter(String.class.getName(), ClassCastException.class);
+    }
+
+    public void testConverterClassWithFailingConstructor() {
+        assertInvalidConverter(FailingConverter.class.getName(), InvocationTargetException.class);
+    }
+
+    private static void assertInvalidConverter(String className, Class<?> cause) {
+        System.setProperty(CONVERTER_PROPERTY, className);
+        // Every attempt has to report the property, not only the first one
+        for (int i = 0; i < 2; i++) {
+            try {
+                new Configuration();
+                fail("Expected an IllegalStateException");
+            } catch (IllegalStateException e) {
+                assertTrue(e.getMessage(), e.getMessage().contains(CONVERTER_PROPERTY));
+                assertTrue(e.getMessage(), e.getMessage().contains(className));
+                assertEquals(cause, e.getCause().getClass());
+            }
+        }
+
+        // A corrected property is used without restarting the JVM
+        System.setProperty(CONVERTER_PROPERTY, SimpleConverter.class.getName());
+        assertEquals(SimpleConverter.class, new Configuration().getTypeConverter().getClass());
+    }
+
+    public static class FailingConverter implements TypeConverter {
+        public FailingConverter() {
+            throw new UnsupportedOperationException();
+        }
+
+        public Object convertToJSONPrimitive(String text) {
+            return text;
+        }
+    }
 
     public void testNullNamespacesInConstructor() {
         assertNoNamespaces(new Configuration((Map) null));
