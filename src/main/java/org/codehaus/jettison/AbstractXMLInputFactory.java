@@ -281,6 +281,10 @@ public abstract class AbstractXMLInputFactory extends XMLInputFactory {
                 throw ex;
             }
             JSONException error = (JSONException) ex.getNestedException();
+            if (error.getColumn() == -1) {
+                // The error has no position, e.g. if the recursion depth limit was reached
+                throw ex;
+            }
             Location location = AbstractXMLStreamReader.createLocation(systemId, error.getLine(), error.getColumn());
             XMLStreamException located = new XMLStreamException(error.getMessage(), location, error);
             // Older JDKs set only the nested exception in the location constructor.

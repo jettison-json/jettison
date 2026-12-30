@@ -28,6 +28,7 @@ import junit.framework.TestCase;
 
 import org.codehaus.jettison.badgerfish.BadgerFishXMLInputFactory;
 import org.codehaus.jettison.json.JSONException;
+import org.codehaus.jettison.json.JSONObject;
 import org.codehaus.jettison.mapped.MappedXMLInputFactory;
 
 public class StreamReaderSystemIdTest extends TestCase {
@@ -98,6 +99,42 @@ public class StreamReaderSystemIdTest extends TestCase {
             assertTrue(ex.getNestedException() instanceof JSONException);
             assertSame(ex.getNestedException(), ex.getCause());
         }
+    }
+
+    public void testMappedErrorWithoutPosition() throws Exception {
+        checkErrorWithoutPosition(mapped, nestedTooDeeply());
+    }
+
+    public void testBadgerFishErrorWithoutPosition() throws Exception {
+        checkErrorWithoutPosition(badgerFish, nestedTooDeeply());
+        // the root element isn't an object
+        checkErrorWithoutPosition(badgerFish, "{\"root\":1}");
+    }
+
+    // The system ID must not add a position of -1 to the message.
+    private void checkErrorWithoutPosition(XMLInputFactory factory, String json) {
+        XMLStreamException expected = createError(factory, null, json);
+        XMLStreamException actual = createError(factory, ID, json);
+        assertEquals(expected.getMessage(), actual.getMessage());
+        assertNull(actual.getLocation());
+        assertTrue(actual.getNestedException() instanceof JSONException);
+    }
+
+    private XMLStreamException createError(XMLInputFactory factory, String systemId, String json) {
+        try {
+            factory.createXMLStreamReader(systemId, new StringReader(json));
+        } catch (XMLStreamException ex) {
+            return ex;
+        }
+        throw new AssertionError("Expected an error during reader creation");
+    }
+
+    private static String nestedTooDeeply() {
+        StringBuilder json = new StringBuilder("{\"root\":");
+        for (int i = 0; i <= JSONObject.getGlobalRecursionDepthLimit(); i++) {
+            json.append('[');
+        }
+        return json.toString();
     }
 
     public void testNoSystemId() throws Exception {
