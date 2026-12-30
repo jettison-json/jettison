@@ -32,6 +32,7 @@ public abstract class AbstractXMLStreamReader implements XMLStreamReader {
     protected int event;
     protected Node node;
     private QName checkedName;
+    private String systemId;
 
     /**
      * A convention for the elements of the items of an array, which have the
@@ -304,19 +305,26 @@ public abstract class AbstractXMLStreamReader implements XMLStreamReader {
         return null;
     }
 
-    public Location getLocation() {
-        return new Location() {
+    void setSystemId(String systemId) {
+        this.systemId = systemId;
+    }
 
+    public Location getLocation() {
+        return createLocation(systemId, -1, 0);
+    }
+
+    static Location createLocation(String systemId, int line, int column) {
+        return new Location() {
             public int getCharacterOffset() {
                 return 0;
             }
 
             public int getColumnNumber() {
-                return 0;
+                return column;
             }
 
             public int getLineNumber() {
-                return -1;
+                return line;
             }
 
             public String getPublicId() {
@@ -324,9 +332,8 @@ public abstract class AbstractXMLStreamReader implements XMLStreamReader {
             }
 
             public String getSystemId() {
-                return null;
+                return systemId;
             }
-            
         };
     }
 
