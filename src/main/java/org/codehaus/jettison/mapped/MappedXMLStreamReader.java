@@ -239,7 +239,10 @@ public class MappedXMLStreamReader extends AbstractXMLStreamReader {
                         array = new JSONArray();
                     }
                     if (!processUniformArrayIfPossible(nextKey, array)) {
-                        node = new Node(nextKey, con);
+                        // the node holding the array is the parent of the nodes of
+                        // its items, so it has to be nested in the node of the
+                        // enclosing element for a prefix declared there to resolve
+                        node = new Node(peekNode(), nextKey, con);
                         node.setArray(array);
                         node.setArrayIndex(0);
                         nodes.push(node);
@@ -284,7 +287,7 @@ public class MappedXMLStreamReader extends AbstractXMLStreamReader {
     	// not an array nested in the document whose key is the same as the root's name
     	boolean isRoot = rootArrayWrapper && node == rootNode
     		&& rootNode.getName().getLocalPart().equals(arrayKey);
-    	Node parent = !isRoot ? new UniformArrayNode(arrayKey, convention) : node;
+    	Node parent = !isRoot ? new UniformArrayNode(node, arrayKey, convention) : node;
         
     	for (int i = arrayLength - 1; i >= 0; i--) {
     		Object object = array.get(i);
@@ -347,8 +350,8 @@ public class MappedXMLStreamReader extends AbstractXMLStreamReader {
      * array, or the holder of one of its items.
      */
     private static final class UniformArrayNode extends Node {
-        UniformArrayNode(String name, Convention con) throws XMLStreamException {
-            super(name, con);
+        UniformArrayNode(Node parent, String name, Convention con) throws XMLStreamException {
+            super(parent, name, con);
         }
 
         UniformArrayNode(Node parent, String name, JSONObject object, Convention con)

@@ -26,6 +26,7 @@ import java.util.Set;
 import javax.xml.XMLConstants;
 import javax.xml.namespace.NamespaceContext;
 import javax.xml.namespace.QName;
+import javax.xml.stream.XMLStreamException;
 
 import org.codehaus.jettison.Convention;
 import org.codehaus.jettison.Node;
@@ -93,7 +94,8 @@ public class MappedNamespaceConvention implements Convention, NamespaceContext {
     /* (non-Javadoc)
      * @see org.codehaus.xson.mapped.Convention#processNamespaces(org.codehaus.xson.Node, org.json.JSONObject)
      */
-    public void processAttributesAndNamespaces( Node n, JSONObject object ) throws JSONException {
+    public void processAttributesAndNamespaces( Node n, JSONObject object )
+        throws JSONException, XMLStreamException {
 
         // Read in the namespace declarations first, so that the prefixes of the
         // attributes can be resolved regardless of the order of the keys
@@ -102,13 +104,7 @@ public class MappedNamespaceConvention implements Convention, NamespaceContext {
         // Read in the attributes, and stop when there are no more
         for (Iterator<?> itr = object.keys(); itr.hasNext();) {
             String key = (String) itr.next();
-            String k = key;
-
-            if ( this.supressAtAttributes ) {
-                if ( k.startsWith( attributeKey ) ) {
-                    k = k.substring( attributeKey.length() );
-                }
-            }
+            String k = stripSupressedAttributeKey( key );
 
             if ( k.startsWith( attributeKey ) ) {
                 Object o = object.opt( k );
@@ -137,14 +133,13 @@ public class MappedNamespaceConvention implements Convention, NamespaceContext {
                 }
                 else if ( declaredPrefix( k, o ) == null ) {
                     String strValue = o == null ? null : o.toString();
-                    QName name = null;
-                    // note that a non-prefixed attribute name implies NO namespace,
-                    // i.e. as opposed to the in-scope default namespace
-                    if ( k.contains( getNamespaceSeparator() ) ) {
-                        name = createQName( k, n );
-                    }
-                    else {
-                        name = prefixedAttributeName( k, n );
+                    QName name = attributeName( k, n );
+                    if ( n.getAttributes().containsKey( name ) ) {
+                        // two keys naming one attribute, such as the keys of two
+                        // prefixes bound to the same namespace: XML has no document
+                        // with both, and keeping the last of them would drop the
+                        // other without saying so
+                        throw new XMLStreamException( "Duplicate attribute '" + name + "'" );
                     }
                     n.setAttribute( name, strValue );
                 }
@@ -167,23 +162,19 @@ public class MappedNamespaceConvention implements Convention, NamespaceContext {
      * Read the namespaces an element declares: the prefix to URI object of an
      * "@xmlns" key, and the URI an "@xmlns:p" key gives for the prefix p. Both
      * are read before the attributes, so that the prefix of an attribute key
-     * resolves whichever order the keys are in.
+     * resolves whichever order the keys are in. A URI is read as text, as the
+     * value of an attribute is, so a key bound to a number or to a structure
+     * declares the text of it. If both an "@xmlns" object and an "@xmlns:p" key
+     * bind the prefix p, the last of the two keys read wins, as two keys
+     * binding it in one "@xmlns" object do.
      * @param n The node of the element.
      * @param object The JSON object the element is read from.
-     * @throws JSONException If the URI a prefix of an "@xmlns" object is bound
-     *  to is not a string.
+     * @throws JSONException If a key of the object cannot be read.
      */
     private void readNamespaces( Node n, JSONObject object ) throws JSONException {
 
         for (Iterator<?> itr = object.keys(); itr.hasNext();) {
-            String key = (String) itr.next();
-            String k = key;
-
-            if ( this.supressAtAttributes ) {
-                if ( k.startsWith( attributeKey ) ) {
-                    k = k.substring( attributeKey.length() );
-                }
-            }
+            String k = stripSupressedAttributeKey( (String) itr.next() );
 
             if ( !k.startsWith( attributeKey ) ) {
                 continue;
@@ -218,45 +209,99 @@ public class MappedNamespaceConvention implements Convention, NamespaceContext {
     }
 
     /**
+     * A key of the JSON object of an element with the attribute key stripped
+     * from it if attribute keys are suppressed, so that a key naming an
+     * attribute of the element starts with the attribute key and the name
+     * follows it. Both passes over the keys go through this, so that they take
+     * the same keys as attributes.
+     * @param key A key of the JSON object of the element.
+     * @return the key to read.
+     */
+    private String stripSupressedAttributeKey( String key ) {
+
+        if ( this.supressAtAttributes && key.startsWith( attributeKey ) ) {
+            return key.substring( attributeKey.length() );
+        }
+        return key;
+    }
+
+    /**
      * The prefix an "@xmlns:p" key declares, or null if the key declares none.
      * The key stands for an xmlns:p attribute of the element, which declares a
      * prefix rather than naming an attribute, so reading it as an attribute
      * would put a declaration in the output of a consumer that the reader never
-     * reported.
+     * reported. A prefix no document may declare, which is one holding a colon,
+     * "xmlns", or "xml" bound to anything but the XML namespace, is read as it
+     * was: there is no declaration to report for it, and an attribute of that
+     * name can only produce XML that doesn't parse.
      * @param name The name from the key.
      * @param value The value of the key.
      * @return the prefix, or null.
      */
     private static String declaredPrefix( String name, Object value ) {
 
-        if ( value == null || !name.startsWith( XMLNS_PREFIX )
-            || name.length() == XMLNS_PREFIX.length() ) {
+        if ( value == null || !name.startsWith( XMLNS_PREFIX ) ) {
             return null;
         }
-        return name.substring( XMLNS_PREFIX.length() );
+        String prefix = name.substring( XMLNS_PREFIX.length() );
+        if ( prefix.length() == 0 || prefix.indexOf( ':' ) != -1 || XMLNS.equals( prefix ) ) {
+            return null;
+        }
+        if ( XMLConstants.XML_NS_PREFIX.equals( prefix )
+            && !XMLConstants.XML_NS_URI.equals( value.toString() ) ) {
+            return null;
+        }
+        return prefix;
     }
 
     /**
-     * The name of an attribute taken from a key that holds no namespace
-     * separator. A colon in such a key stands for a prefix, as it does in the
-     * XML the key is read as, so the name is in the namespace the prefix is
-     * bound to on the element. A prefix with no declaration in scope is left in
-     * the local name, as it was before, since there is no namespace to use.
+     * The name of an attribute read from a key. A colon in the key stands for a
+     * namespace prefix, as it does in the XML the key is read as, so the name is
+     * in the namespace the prefix is bound to on the element, whether or not the
+     * key also holds the namespace separator. A key holding no prefix that is
+     * bound goes through the namespace map if it holds the separator, as it did.
      * @param name The name from the key.
      * @param n The node of the element.
      * @return the name of the attribute.
      */
+    private QName attributeName( String name, Node n ) {
+
+        QName prefixed = prefixedAttributeName( name, n );
+        if ( prefixed != null ) {
+            return prefixed;
+        }
+        // note that a non-prefixed attribute name implies NO namespace,
+        // i.e. as opposed to the in-scope default namespace
+        if ( name.contains( getNamespaceSeparator() ) ) {
+            return createQName( name, n );
+        }
+        return Node.createAttributeName( XMLConstants.NULL_NS_URI, name );
+    }
+
+    /**
+     * The name a prefixed attribute key holds, or null if the key holds no
+     * prefix bound to a namespace on the element. The prefix is the part before
+     * the one colon of the key: a key holding two colons names nothing XML can
+     * write, as a key holding an unbound prefix doesn't, so it is left as it
+     * was. The "xml" prefix is bound to the XML namespace wherever it isn't
+     * declared, as a document always binds it.
+     * @param name The name from the key.
+     * @param n The node of the element.
+     * @return the name of the attribute, or null.
+     */
     private static QName prefixedAttributeName( String name, Node n ) {
 
         int colon = name.indexOf( ':' );
-        if ( colon != -1 ) {
-            String prefix = name.substring( 0, colon );
-            String uri = n.getNamespaceURI( prefix );
-            if ( uri != null && uri.length() != 0 ) {
-                return new QName( uri, name.substring( colon + 1 ), prefix );
-            }
+        if ( colon <= 0 || name.indexOf( ':', colon + 1 ) != -1 ) {
+            return null;
         }
-        return Node.createAttributeName( XMLConstants.NULL_NS_URI, name );
+        String prefix = name.substring( 0, colon );
+        String uri = XMLConstants.XML_NS_PREFIX.equals( prefix )
+            ? XMLConstants.XML_NS_URI : n.getNamespaceURI( prefix );
+        if ( uri == null || uri.length() == 0 ) {
+            return null;
+        }
+        return new QName( uri, name.substring( colon + 1 ), prefix );
     }
 
     /*

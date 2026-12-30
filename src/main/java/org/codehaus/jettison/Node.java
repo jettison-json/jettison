@@ -261,9 +261,20 @@ public class Node {
     }
 
     public Node(String name, Convention con) throws XMLStreamException {
-        this.name = con.createQName(name, this);
+        this(null, name, con);
+    }
+
+    /**
+     * Create a node for an element nested in the element of the given parent
+     * node, so that the namespace declarations of the parent are in scope, for
+     * an element whose content isn't a JSON object of its own, such as one
+     * holding an array.
+     */
+    public Node(Node parent, String name, Convention con) throws XMLStreamException {
+        this.parent = parent;
         this.namespaces = new HashMap();
         this.attributes = new HashMap();
+        this.name = con.createQName(name, this);
     }
 
     public Node(JSONObject object) {
