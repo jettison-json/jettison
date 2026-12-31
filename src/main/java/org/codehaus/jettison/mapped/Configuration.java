@@ -39,6 +39,7 @@ public class Configuration {
     private boolean standardGetElementText;
     private boolean ignoreEmptyArrayValues;
     private boolean escapeForwardSlashAlways;
+    private boolean escapeForwardSlashInArrays = true;
     private String jsonNamespaceSeparator;
     
     private TypeConverter typeConverter = newDefaultConverterInstance();
@@ -237,7 +238,18 @@ public class Configuration {
 		return escapeForwardSlashAlways;
 	}
 
+	boolean isEscapeForwardSlashInArrays() {
+		return escapeForwardSlashInArrays;
+	}
+
+	/**
+	 * Controls forward slash escaping in both scalar and array strings.
+	 * By default, only array strings always escape slashes. A slash
+	 * immediately after {@code <} is escaped even when set to false.
+	 * @param escapeForwardSlash whether to escape every forward slash
+	 */
 	public void setEscapeForwardSlashAlways(boolean escapeForwardSlash) {
+		this.escapeForwardSlashInArrays = escapeForwardSlash;
 		this.escapeForwardSlashAlways = escapeForwardSlash;
 	}
 

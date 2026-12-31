@@ -55,6 +55,7 @@ public class MappedNamespaceConvention implements Convention, NamespaceContext {
     private boolean readNullAsString;
     private boolean standardGetElementText;
     private boolean escapeForwardSlashAlways;
+    private boolean escapeForwardSlashInArrays = true;
     private String jsonNamespaceSeparator;
     public MappedNamespaceConvention() {
         super();
@@ -73,6 +74,7 @@ public class MappedNamespaceConvention implements Convention, NamespaceContext {
         this.ignoredElements = config.getIgnoredElements();
         this.ignoreEmptyArrayValues = config.isIgnoreEmptyArrayValues();
         this.escapeForwardSlashAlways = config.isEscapeForwardSlashAlways();
+        this.escapeForwardSlashInArrays = config.isEscapeForwardSlashInArrays();
         this.jsonNamespaceSeparator = config.getJsonNamespaceSeparator();
         for (Iterator<Map.Entry<Object, Object>> itr = xnsToJns.entrySet().iterator(); itr.hasNext();) {
             Map.Entry<?, ?> entry = itr.next();
@@ -389,7 +391,18 @@ public class MappedNamespaceConvention implements Convention, NamespaceContext {
 	public boolean isEscapeForwardSlashAlways() {
 		return escapeForwardSlashAlways;
 	}
+	boolean isEscapeForwardSlashInArrays() {
+		return escapeForwardSlashInArrays;
+	}
+
+	/**
+	 * Controls forward slash escaping in both scalar and array strings.
+	 * By default, only array strings always escape slashes. A slash
+	 * immediately after {@code <} is escaped even when set to false.
+	 * @param escapeForwardSlash whether to escape every forward slash
+	 */
 	public void setEscapeForwardSlashAlways(boolean escapeForwardSlash) {
+		this.escapeForwardSlashInArrays = escapeForwardSlash;
 		this.escapeForwardSlashAlways = escapeForwardSlash;
 	}
 

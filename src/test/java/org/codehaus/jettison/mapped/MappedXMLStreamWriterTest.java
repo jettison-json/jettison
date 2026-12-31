@@ -203,6 +203,41 @@ public class MappedXMLStreamWriterTest extends TestCase {
         assertEquals("{\"root\":{\"child\":\"testtesttest\"}}", strWriter.toString());
     }
     
+    public void testArraySlashEscaping() throws Exception {
+        Configuration config = new Configuration();
+        assertArraySlashEscaping(new MappedNamespaceConvention(config), "a/b", "a\\/b");
+        config.setEscapeForwardSlashAlways(false);
+        assertArraySlashEscaping(new MappedNamespaceConvention(config), "a/b", "a/b");
+        config.setEscapeForwardSlashAlways(true);
+        MappedNamespaceConvention convention = new MappedNamespaceConvention(config);
+        assertArraySlashEscaping(convention, "a\\/b", "a\\/b");
+        convention.setEscapeForwardSlashAlways(false);
+        assertArraySlashEscaping(convention, "a/b", "a/b");
+    }
+
+    private void assertArraySlashEscaping(MappedNamespaceConvention convention,
+                                          String scalar, String array) throws Exception {
+        StringWriter output = new StringWriter();
+        AbstractXMLStreamWriter writer = new MappedXMLStreamWriter(convention, output);
+        writer.serializeAsArray("first");
+        writer.serializeAsArray("last");
+        writer.writeStartDocument();
+        writer.writeStartElement("root");
+        for (String key : new String[] {"first", "single", "repeat", "repeat", "last"}) {
+            writer.writeStartElement(key);
+            writer.writeCharacters("a/b</c");
+            writer.writeEndElement();
+        }
+        writer.writeEndElement();
+        writer.writeEndDocument();
+        writer.close();
+
+        String element = "\"" + array + "<\\/c\"";
+        assertEquals("{\"root\":{\"first\":[" + element + "],\"single\":\"" + scalar
+                + "<\\/c\",\"repeat\":[" + element + "," + element + "],\"last\":[" + element + "]}}",
+                output.toString());
+    }
+
     public void testTextEscapeForwardSlash() throws Exception {
         StringWriter strWriter = new StringWriter();
         MappedNamespaceConvention con = new MappedNamespaceConvention();

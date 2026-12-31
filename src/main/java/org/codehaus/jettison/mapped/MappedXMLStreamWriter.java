@@ -153,7 +153,7 @@ public class MappedXMLStreamWriter extends AbstractXMLStreamWriter {
 				    value = convention.convertToJSONPrimitive((String)value);
 				}
 				if (getSerializedAsArrays().contains(getPropertyArrayKey(property))) {
-				    JSONArray values = new JSONArray();
+				    JSONArray values = newArray();
 				    if (!isIgnoredArrayValue(value)) {
 				    	values.put(value);
 				    }
@@ -269,7 +269,7 @@ public class MappedXMLStreamWriter extends AbstractXMLStreamWriter {
 	                if (old instanceof JSONArray) {
 	                    values = (JSONArray)old;
 	                } else {
-	                    values = new JSONArray();
+	                    values = newArray();
 	                    values.put(old);
 	                }
 	                if (!isIgnoredArrayValue(value)
@@ -279,7 +279,7 @@ public class MappedXMLStreamWriter extends AbstractXMLStreamWriter {
 
 	                object.put(property.getKey(), values);
 	            } else if(getSerializedAsArrays().contains(getPropertyArrayKey(property))) {
-	                JSONArray values = new JSONArray();
+	                JSONArray values = newArray();
 	                if (!isIgnoredArrayValue(value)) {
 	                    values.put(value);
 	                }
@@ -296,6 +296,12 @@ public class MappedXMLStreamWriter extends AbstractXMLStreamWriter {
 	    }
 	}
 	
+	private JSONArray newArray() {
+		JSONArray array = new JSONArray();
+		array.setEscapeForwardSlashAlways(convention.isEscapeForwardSlashInArrays());
+		return array;
+	}
+
 	public MappedXMLStreamWriter(MappedNamespaceConvention convention, Writer writer) {
 		super();
 		this.convention = convention;
