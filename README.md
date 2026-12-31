@@ -10,6 +10,20 @@ BadgerFish convention users are welcomed.
 
 Jettison was originally created by Dan Diephouse and hosted at Codehause.
 
+## Preserving decimal text in the Mapped convention
+
+By default, `<version>1.0</version>` becomes `{"version":1}` and reads back as `1`.
+Enable `setPreserveDecimalText(true)` on a `DefaultConverter` to write `{"version":"1.0"}`
+and read back the original text. Values such as `1.5` and `1.0E7` still become JSON numbers.
+
+```java
+DefaultConverter converter = new DefaultConverter();
+converter.setPreserveDecimalText(true);
+Configuration config = new Configuration();
+config.setTypeConverter(converter);
+MappedXMLOutputFactory factory = new MappedXMLOutputFactory(config);
+```
+
 ## Security limits
 
 Jettison includes default parser safety limits to help prevent excessive memory/stack usage from deeply nested or extremely large JSON payloads:

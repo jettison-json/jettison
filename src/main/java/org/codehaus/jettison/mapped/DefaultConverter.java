@@ -15,6 +15,8 @@
  */
 package org.codehaus.jettison.mapped;
 
+import org.codehaus.jettison.json.JSONObject;
+
 /**
  * Default converter that tries to convert value to appropriate primitive (if fails, returns original string)
  *
@@ -26,6 +28,18 @@ public class DefaultConverter implements TypeConverter {
     private static final String ENFORCE_32BIT_INTEGER_KEY = "jettison.mapped.typeconverter.enforce_32bit_integer";
     public static final boolean ENFORCE_32BIT_INTEGER = Boolean.getBoolean( ENFORCE_32BIT_INTEGER_KEY );
     private boolean enforce32BitInt = ENFORCE_32BIT_INTEGER; 
+    private boolean preserveDecimalText;
+
+    /**
+     * Keep decimal text as a JSON string if writing it as a number would
+     * change its spelling, for example from {@code 1.0} to {@code 1}.
+     * Disabled by default.
+     *
+     * @param preserveDecimalText whether to preserve the original decimal text
+     */
+    public void setPreserveDecimalText(boolean preserveDecimalText) {
+        this.preserveDecimalText = preserveDecimalText;
+    }
 
    	public void setEnforce32BitInt(boolean enforce32BitInt) {
 		this.enforce32BitInt = enforce32BitInt;
@@ -80,6 +94,10 @@ public class DefaultConverter implements TypeConverter {
 
         if (primitive == null || !primitive.toString().equals(text)) {
             // Default String
+            primitive = text;
+        } else if (preserveDecimalText && primitive instanceof Double
+                && !text.equals(JSONObject.doubleToString((Double) primitive))) {
+            // A double such as 1.0 passes the Java check but is written as 1 in JSON.
             primitive = text;
         }
 
