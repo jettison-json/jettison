@@ -40,6 +40,8 @@ These can be adjusted globally at application startup:
 
 ### Next release
 
+- In the Mapped convention, `setEscapeForwardSlashAlways(false)` on `Configuration` or `MappedNamespaceConvention` now also applies to strings in arrays. Previously, the writer always escaped `/` as `\/` in arrays. If you leave the option unset, the output is unchanged. The writer still escapes `</` as `<\/` in all cases (#264).
+
 - If the class named by the `jettison.mapped.typeconverter.class` system property can't be created, creating a `Configuration` now throws an `IllegalStateException` that names the property and the class. Previously the first use failed with an `ExceptionInInitializerError` and every later one with a `NoClassDefFoundError`. The property is now read each time a default converter is created, so a corrected value takes effect without restarting the JVM (#256).
 
 - `Configuration.setIgnoreEmptyArrayValues(true)` now leaves empty values out of the whole array for elements serialized as arrays. Previously it only applied to the first item, so later empty strings, and nulls when `writeNullAsString` is `false`, were still written. Arrays can now be shorter for users who enable this option, including through the `JSONProvider` of Apache CXF. The option is off by default, and the default output is unchanged.
