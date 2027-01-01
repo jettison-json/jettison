@@ -68,8 +68,8 @@ Issues of interest include:
   structures are acyclic.
 - Configuration controlled by the application or the JVM operator, such as
   system properties (`jettison.mapped.typeconverter.class`,
-  `jettison.json.jsontokener.use_bigdecimal`) or limits raised via
-  `setGlobalRecursionDepthLimit` / `setGlobalArrayLengthLimit`.
+  `jettison.json.jsontokener.use_bigdecimal`) or limits raised or
+  turned off via `setGlobalRecursionDepthLimit` / `setGlobalArrayLengthLimit`.
 - Vulnerabilities in the underlying StAX or DOM implementation (for example
   the JDK or Woodstox), unless Jettison uses them in an unsafe way.
 - Resource consumption that is proportional to the size of the input. Limit
@@ -87,7 +87,9 @@ Jettison applies the following default limits when parsing JSON:
 | Nesting (recursion) depth       | 500         | `JSONObject.setGlobalRecursionDepthLimit(int)`   |
 | `JSONArray` length              | 1,000,000   | `JSONArray.setGlobalArrayLengthLimit(int)`       |
 | Keys per `JSONObject` (parsing) | 1,000,000   | `new JSONTokener(String, int threshold)`         |
+| Length of a `BigDecimal` number | 1,000       | `JSONTokener.setGlobalNumberLengthLimit(int)`    |
 
 These limits are JVM-wide (except the per-tokener key threshold). Set them
 once at application startup, and prefer lowering rather than raising them
-when handling untrusted input.
+when handling untrusted input. A limit of `0` means no limit. The global
+setters reject a negative limit; for the key threshold it also means no limit.

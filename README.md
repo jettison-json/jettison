@@ -36,6 +36,8 @@ These can be adjusted globally at application startup:
 - `JSONObject.setGlobalRecursionDepthLimit(int)`
 - `JSONArray.setGlobalArrayLengthLimit(int)`
 
+A limit of `0` means no limit. A negative limit is rejected with an `IllegalArgumentException`.
+
 ## Release notes
 
 ### Next release
@@ -53,3 +55,7 @@ These can be adjusted globally at application startup:
 - Configuration.setAttributesAsElements now accepts String entries as well as QName entries, and throws an IllegalArgumentException for anything else when the MappedNamespaceConvention is created. Listed attributes that are written without a namespace, for example with writeAttribute("a", "1"), are now written as elements. Previously they were written as attributes, for example "@a".
 
 - The Mapped and BadgerFish input factories now preserve the supplied `systemId` in reader locations and in the location of malformed JSON errors, without resolving or opening it (#280).
+
+- `JSONObject.setRecursionDepthLimit(int)` and `JSONObject.getRecursionDepthLimit()`, deprecated since 1.5.3, have been removed. They looked like settings for one object, but changed and returned the limit for the whole JVM. Call `JSONObject.setGlobalRecursionDepthLimit(int)` and `JSONObject.getGlobalRecursionDepthLimit()` instead, which have the same effect.
+
+- `JSONObject.setGlobalRecursionDepthLimit(int)`, `JSONArray.setGlobalArrayLengthLimit(int)` and `JSONTokener.setGlobalNumberLengthLimit(int)` now throw an `IllegalArgumentException` for a negative limit, and `0` now means no limit, as it already does for the object key limit of `JSONTokener(String, int)`. Previously a negative limit was accepted without an error, and `0` rejected any nested object or array, any array that isn't empty, or any number read as a `BigDecimal`. If you set one of these limits to `0` to be as strict as possible, change it to `1`, because `0` now turns the limit off.

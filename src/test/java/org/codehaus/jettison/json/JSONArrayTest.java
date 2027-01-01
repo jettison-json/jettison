@@ -7,6 +7,7 @@ import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -88,6 +89,39 @@ public class JSONArrayTest extends TestCase {
             new JSONArray(list);
         } catch (JSONException ex) {
             assertEquals(ex.getMessage(), "JSONArray has reached recursion depth limit of 500");
+        }
+    }
+
+    // https://github.com/jettison-json/jettison/issues/261
+    public void testNegativeArrayLengthLimitIsRejected() {
+        int originalLimit = JSONArray.getGlobalArrayLengthLimit();
+        for (int limit : new int[] { -1, Integer.MIN_VALUE }) {
+            try {
+                JSONArray.setGlobalArrayLengthLimit(limit);
+                fail("Failure expected on a negative array length limit");
+            } catch (IllegalArgumentException ex) {
+                assertEquals("The array length limit can't be negative: " + limit, ex.getMessage());
+                // the limit in use is kept
+                assertEquals(originalLimit, JSONArray.getGlobalArrayLengthLimit());
+            } finally {
+                JSONArray.setGlobalArrayLengthLimit(originalLimit);
+            }
+        }
+    }
+
+    // https://github.com/jettison-json/jettison/issues/261
+    public void testZeroArrayLengthLimitMeansNoLimit() throws JSONException {
+        int originalLimit = JSONArray.getGlobalArrayLengthLimit();
+        JSONArray.setGlobalArrayLengthLimit(0);
+        try {
+            assertEquals(Integer.MAX_VALUE, JSONArray.getGlobalArrayLengthLimit());
+            assertEquals("[1,2,3]", new JSONArray("[1,2,3]").toString());
+            assertEquals("[null,null,1]", new JSONArray(3).put(2, 1).toString());
+            assertEquals("{\"a\":[1,2]}", new JSONObject().accumulate("a", 1).accumulate("a", 2).toString());
+            int length = JSONArray.DEFAULT_ARRAY_LENGTH_LIMIT + 1;
+            assertEquals(length, new JSONArray(Collections.nCopies(length, "x")).length());
+        } finally {
+            JSONArray.setGlobalArrayLengthLimit(originalLimit);
         }
     }
 

@@ -43,17 +43,18 @@ public class JSONTokener {
      * BigDecimal parsing is enabled (the
      * "jettison.json.jsontokener.use_bigdecimal" system property). The time
      * taken to parse a BigDecimal grows faster than linearly with its length.
-     * The default value is 1000.
-     * @param newNumberLengthLimit the new number length limit to set
+     * The limit applies to the whole JVM. The default value is 1000.
+     * @param newNumberLengthLimit the new number length limit to set, or 0 for no limit
+     * @throws IllegalArgumentException If the limit is negative.
      */
     public static void setGlobalNumberLengthLimit(int newNumberLengthLimit) {
-        NUMBER_LENGTH_LIMIT = newNumberLengthLimit;
+        NUMBER_LENGTH_LIMIT = JSONObject.checkLimit("number length", newNumberLengthLimit);
     }
 
     /**
      * Get the maximum length of a number that is parsed as a BigDecimal.
      * The default value is 1000.
-     * @return the number length limit
+     * @return the number length limit, or Integer.MAX_VALUE if there is no limit
      */
     public static int getGlobalNumberLengthLimit() {
         return NUMBER_LENGTH_LIMIT;
@@ -77,7 +78,8 @@ public class JSONTokener {
     private int recursionDepth;
 
     /**
-     * Construct a JSONTokener from a string.
+     * Construct a JSONTokener from a string, with the default limit of 1000000
+     * for the number of keys of a JSONObject.
      *
      * @param s     A source string.
      */
@@ -88,10 +90,11 @@ public class JSONTokener {
     }
 
     /**
-     * Construct a JSONTokener from a string.
+     * Construct a JSONTokener from a string, with a limit for the number of
+     * keys of a JSONObject.
      *
      * @param s     A source string.
-     * @param threshold     A source threshold.
+     * @param threshold     The object key limit. 0 or a negative value means no limit.
      */
     public JSONTokener(String s, int threshold) {
         this.myIndex = 0;
@@ -107,6 +110,10 @@ public class JSONTokener {
         return !s.isEmpty() && s.charAt(0) == '\uFEFF' ? s.substring(1) : s;
     }
 
+    /**
+     * Get the limit for the number of keys of a JSONObject.
+     * @return the object key limit. 0 or a negative value means no limit.
+     */
     public int getThreshold() {
     	return threshold;
     }
