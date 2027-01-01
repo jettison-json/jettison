@@ -31,7 +31,15 @@ Jettison includes default parser safety limits to help prevent excessive memory/
 - Default recursion depth limit: `500` (configured in `JSONObject`).
 - Default `JSONArray` length limit: `1,000,000` elements.
 
-These can be adjusted globally at application startup:
+The limits can be set for a single parser, without changing the limits for the rest of the JVM. The Mapped and BadgerFish input factories, and `JSONTokener`, have the setters `setRecursionDepthLimit(int)`, `setArrayLengthLimit(int)`, `setObjectKeyLimit(int)` and `setNumberLengthLimit(int)` (for numbers read as a `BigDecimal`), where `0` means no limit:
+
+```java
+MappedXMLInputFactory factory = new MappedXMLInputFactory(new Configuration());
+factory.setRecursionDepthLimit(50);
+factory.setArrayLengthLimit(10000);
+```
+
+They can also be adjusted globally at application startup:
 
 - `JSONObject.setGlobalRecursionDepthLimit(int)`
 - `JSONArray.setGlobalArrayLengthLimit(int)`
@@ -45,6 +53,8 @@ These can be adjusted globally at application startup:
 - `Configuration.setIgnoreEmptyArrayValues(true)` now leaves empty values out of the whole array for elements serialized as arrays. Previously it only applied to the first item, so later empty strings, and nulls when `writeNullAsString` is `false`, were still written. Arrays can now be shorter for users who enable this option, including through the `JSONProvider` of Apache CXF. The option is off by default, and the default output is unchanged.
 
 - The Mapped and BadgerFish input factories now return a working filtered reader from `createFilteredReader(XMLStreamReader, StreamFilter)` instead of `null` (#258).
+
+- The limits for the recursion depth, the array length, the number of keys of an object and the length of a `BigDecimal` can now be set on a `JSONTokener` and on the Mapped and BadgerFish input factories, so that one parser can have its own limits. The global limits still apply where no other limit is set (#261).
 
 - A `Collection` or a `Map` that is put as an `Object`, for example with `JSONObject.put(String, Object)`, `accumulate`, `append` or `JSONArray.put(Object)`, is now covered by the recursion depth limit when it is converted to text. If it is nested too deeply or contains a cycle, `toString(int)`, `write(Writer)` and `getString` throw a `JSONException`, `toString()` returns `null` and `optString` returns the default value. The Mapped and BadgerFish readers throw an `XMLStreamException`, or a `JSONException` from their constructors, if they read such a value from a `JSONObject`. Previously this could cause a `StackOverflowError`. The text written for other values is unchanged.
 

@@ -88,6 +88,10 @@ Jettison applies the following default limits when parsing JSON:
 | `JSONArray` length              | 1,000,000   | `JSONArray.setGlobalArrayLengthLimit(int)`       |
 | Keys per `JSONObject` (parsing) | 1,000,000   | `new JSONTokener(String, int threshold)`         |
 
+To use other limits for one parser only, set them on its
+`MappedXMLInputFactory`, `BadgerFishXMLInputFactory` or `JSONTokener`, for
+example with `setRecursionDepthLimit(int)` or `setArrayLengthLimit(int)`.
+
 These limits are JVM-wide (except the per-tokener key threshold). Set them
 once at application startup, and prefer lowering rather than raising them
 when handling untrusted input.

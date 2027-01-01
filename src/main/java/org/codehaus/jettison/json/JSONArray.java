@@ -165,11 +165,11 @@ public class JSONArray implements Serializable {
         for (;;) {
             if (x.nextClean() == ',') {
                 x.back();
-                validateGrowthBy(1);
+                validateGrowthBy(1, x.getArrayLengthLimit());
                 this.myArrayList.add(null);
             } else {
                 x.back();
-                validateGrowthBy(1);
+                validateGrowthBy(1, x.getArrayLengthLimit());
                 Object value = x.nextValue();
                 // JSON does not allow non-finite numbers, as also checked by JSONObject
                 JSONObject.testValidity(value);
@@ -883,22 +883,34 @@ public class JSONArray implements Serializable {
         return this;
     }
 
-    private void validateGrowthBy(int increment) throws JSONException {
-        if (increment > 0 && this.myArrayList.size() > ARRAY_LENGTH_LIMIT - increment) {
+    private void validateGrowthBy(int increment, int limit) throws JSONException {
+        if (increment > 0 && this.myArrayList.size() > limit - increment) {
             throw new JSONSequenceTooLargeException("JSONArray length limit of "
-                    + ARRAY_LENGTH_LIMIT + " exceeded");
+                    + limit + " exceeded");
         }
     }
 
     /**
-     * Append a value, enforcing the array length limit.
+     * Append a value, enforcing the global array length limit.
      * @param value The value to append.
      * @return this.
      * @throws JSONSequenceTooLargeException If the array is already at the
      *  array length limit.
      */
     JSONArray putWithinLimit(Object value) throws JSONException {
-        validateGrowthBy(1);
+        return putWithinLimit(value, ARRAY_LENGTH_LIMIT);
+    }
+
+    /**
+     * Append a value, enforcing the given array length limit.
+     * @param value The value to append.
+     * @param limit The array length limit.
+     * @return this.
+     * @throws JSONSequenceTooLargeException If the array is already at the
+     *  array length limit.
+     */
+    JSONArray putWithinLimit(Object value, int limit) throws JSONException {
+        validateGrowthBy(1, limit);
         this.myArrayList.add(value);
         return this;
     }

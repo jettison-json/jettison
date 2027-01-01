@@ -74,6 +74,18 @@ public class JSONTokener {
 
     private int threshold = OBJECT_KEY_LIMIT;
 
+    /**
+     * The value of a limit that isn't set for this tokener, so that the
+     * global limit applies.
+     */
+    private static final int USE_GLOBAL_LIMIT = -1;
+
+    private int recursionDepthLimit = USE_GLOBAL_LIMIT;
+
+    private int arrayLengthLimit = USE_GLOBAL_LIMIT;
+
+    private int numberLengthLimit = USE_GLOBAL_LIMIT;
+
     private int recursionDepth;
 
     /**
@@ -109,6 +121,89 @@ public class JSONTokener {
 
     public int getThreshold() {
     	return threshold;
+    }
+
+    /**
+     * Set the limit for the number of keys of a JSONObject that is read by
+     * this tokener. This is the same limit as the threshold of
+     * {@link #JSONTokener(String, int)}.
+     * @param newObjectKeyLimit the new object key limit, or 0 for no limit
+     * @throws IllegalArgumentException If the limit is negative.
+     */
+    public void setObjectKeyLimit(int newObjectKeyLimit) {
+        checkLimit("object key", newObjectKeyLimit);
+        this.threshold = newObjectKeyLimit;
+    }
+
+    /**
+     * Set how deeply the objects and arrays read by this tokener can be
+     * nested, instead of the limit for the whole JVM that
+     * {@link JSONObject#setGlobalRecursionDepthLimit(int)} sets. The limit
+     * only applies to parsing: converting the result to text is still
+     * covered by the global limit. Without a limit, text that is nested too
+     * deeply causes a StackOverflowError.
+     * @param newRecursionDepthLimit the new recursion depth limit, or 0 for no limit
+     * @throws IllegalArgumentException If the limit is negative.
+     */
+    public void setRecursionDepthLimit(int newRecursionDepthLimit) {
+        this.recursionDepthLimit = checkLimit("recursion depth", newRecursionDepthLimit);
+    }
+
+    /**
+     * Get the recursion depth limit that applies to this tokener.
+     * @return the limit set for this tokener (Integer.MAX_VALUE for no limit), or else the global limit
+     */
+    public int getRecursionDepthLimit() {
+        return recursionDepthLimit == USE_GLOBAL_LIMIT ? JSONObject.RECURSION_DEPTH_LIMIT : recursionDepthLimit;
+    }
+
+    /**
+     * Set the maximum length of a JSONArray that is read by this tokener,
+     * instead of the limit for the whole JVM that
+     * {@link JSONArray#setGlobalArrayLengthLimit(int)} sets. It also applies
+     * to the JSONArray that holds the values of a key that is repeated in an
+     * object.
+     * @param newArrayLengthLimit the new array length limit, or 0 for no limit
+     * @throws IllegalArgumentException If the limit is negative.
+     */
+    public void setArrayLengthLimit(int newArrayLengthLimit) {
+        this.arrayLengthLimit = checkLimit("array length", newArrayLengthLimit);
+    }
+
+    /**
+     * Get the array length limit that applies to this tokener.
+     * @return the limit set for this tokener (Integer.MAX_VALUE for no limit), or else the global limit
+     */
+    public int getArrayLengthLimit() {
+        return arrayLengthLimit == USE_GLOBAL_LIMIT ? JSONArray.ARRAY_LENGTH_LIMIT : arrayLengthLimit;
+    }
+
+    /**
+     * Set the maximum length of a number that this tokener parses as a
+     * BigDecimal, instead of the limit for the whole JVM that
+     * {@link #setGlobalNumberLengthLimit(int)} sets.
+     * @param newNumberLengthLimit the new number length limit, or 0 for no limit
+     * @throws IllegalArgumentException If the limit is negative.
+     */
+    public void setNumberLengthLimit(int newNumberLengthLimit) {
+        this.numberLengthLimit = checkLimit("number length", newNumberLengthLimit);
+    }
+
+    /**
+     * Get the number length limit that applies to this tokener.
+     * @return the limit set for this tokener (Integer.MAX_VALUE for no limit), or else the global limit
+     */
+    public int getNumberLengthLimit() {
+        return numberLengthLimit == USE_GLOBAL_LIMIT ? NUMBER_LENGTH_LIMIT : numberLengthLimit;
+    }
+
+    // No limit is returned as Integer.MAX_VALUE, so that the code that applies
+    // a limit only has to compare with it
+    private static int checkLimit(String name, int limit) {
+        if (limit < 0) {
+            throw new IllegalArgumentException("The " + name + " limit can't be negative: " + limit);
+        }
+        return limit == 0 ? Integer.MAX_VALUE : limit;
     }
 
     /**
@@ -490,8 +585,8 @@ public class JSONTokener {
         if (integer != null) {
             return integer;
         }
-        if (useBigDecimal && s.length() > NUMBER_LENGTH_LIMIT) {
-            throw syntaxError("Number length limit of " + NUMBER_LENGTH_LIMIT + " exceeded");
+        if (useBigDecimal && s.length() > getNumberLengthLimit()) {
+            throw syntaxError("Number length limit of " + getNumberLengthLimit() + " exceeded");
         }
         if (useBigDecimal ? isBigDecimal(s) : isDouble(s)) {
             try {
@@ -731,8 +826,8 @@ public class JSONTokener {
 
     private void checkRecursionDepth() throws JSONException {
         recursionDepth++;
-        if (recursionDepth > JSONObject.RECURSION_DEPTH_LIMIT) {
-            throw new JSONException("JSONTokener has reached recursion depth limit of " + JSONObject.RECURSION_DEPTH_LIMIT);
+        if (recursionDepth > getRecursionDepthLimit()) {
+            throw new JSONException("JSONTokener has reached recursion depth limit of " + getRecursionDepthLimit());
         }
     }
     

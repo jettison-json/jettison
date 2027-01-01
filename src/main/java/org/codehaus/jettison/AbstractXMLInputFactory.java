@@ -39,6 +39,17 @@ public abstract class AbstractXMLInputFactory extends XMLInputFactory {
     private final static int INPUT_BUF_SIZE = 1024;
 
     private int bufSize = INPUT_BUF_SIZE;
+
+    // The limits that aren't set for this factory are left as the tokener has them
+    private final static int NOT_SET = -1;
+
+    private int recursionDepthLimit = NOT_SET;
+
+    private int arrayLengthLimit = NOT_SET;
+
+    private int objectKeyLimit = NOT_SET;
+
+    private int numberLengthLimit = NOT_SET;
     
     protected AbstractXMLInputFactory() {
     	
@@ -134,7 +145,7 @@ public abstract class AbstractXMLInputFactory extends XMLInputFactory {
         }
         try {
             String doc = readAll(is, charset);
-            return createXMLStreamReader(createNewJSONTokener(doc));
+            return createXMLStreamReader(createLimitedJSONTokener(doc));
         } catch (IOException e) {
             throw new XMLStreamException(e);
         }
@@ -144,14 +155,83 @@ public abstract class AbstractXMLInputFactory extends XMLInputFactory {
      * Create the JSONTokener used to parse a JSON document, whether it was
      * supplied as an InputStream, a Reader or a Source. Subclasses can
      * override this to customize the tokener, for example to set a stricter
-     * object key limit.
+     * object key limit. The limits that are set on this factory take
+     * precedence over those of the tokener.
      * @param doc The JSON document.
      * @return the JSONTokener.
      */
     protected JSONTokener createNewJSONTokener(String doc) {
     	return new JSONTokener(doc);
     }
-    
+
+    private JSONTokener createLimitedJSONTokener(String doc) {
+        JSONTokener tokener = createNewJSONTokener(doc);
+        if (recursionDepthLimit != NOT_SET) {
+            tokener.setRecursionDepthLimit(recursionDepthLimit);
+        }
+        if (arrayLengthLimit != NOT_SET) {
+            tokener.setArrayLengthLimit(arrayLengthLimit);
+        }
+        if (objectKeyLimit != NOT_SET) {
+            tokener.setObjectKeyLimit(objectKeyLimit);
+        }
+        if (numberLengthLimit != NOT_SET) {
+            tokener.setNumberLengthLimit(numberLengthLimit);
+        }
+        return tokener;
+    }
+
+    /**
+     * Set the maximum nesting depth of objects and arrays, for the documents that this factory reads from an InputStream, a
+     * Reader or a Source, without changing any other parser in the JVM.
+     * @param recursionDepthLimit the recursion depth limit, or 0 for no limit
+     * @throws IllegalArgumentException If the limit is negative.
+     * @see JSONTokener#setRecursionDepthLimit(int)
+     */
+    public void setRecursionDepthLimit(int recursionDepthLimit) {
+        this.recursionDepthLimit = checkLimit("recursion depth", recursionDepthLimit);
+    }
+
+    /**
+     * Set the maximum length of an array, for the documents that this factory reads from an InputStream, a
+     * Reader or a Source, without changing any other parser in the JVM.
+     * @param arrayLengthLimit the array length limit, or 0 for no limit
+     * @throws IllegalArgumentException If the limit is negative.
+     * @see JSONTokener#setArrayLengthLimit(int)
+     */
+    public void setArrayLengthLimit(int arrayLengthLimit) {
+        this.arrayLengthLimit = checkLimit("array length", arrayLengthLimit);
+    }
+
+    /**
+     * Set the limit for the number of keys of an object, for the documents that this factory reads from an InputStream, a
+     * Reader or a Source, without changing any other parser in the JVM.
+     * @param objectKeyLimit the object key limit, or 0 for no limit
+     * @throws IllegalArgumentException If the limit is negative.
+     * @see JSONTokener#setObjectKeyLimit(int)
+     */
+    public void setObjectKeyLimit(int objectKeyLimit) {
+        this.objectKeyLimit = checkLimit("object key", objectKeyLimit);
+    }
+
+    /**
+     * Set the maximum length of a number that is parsed as a BigDecimal, for the documents that this factory reads from an InputStream, a
+     * Reader or a Source, without changing any other parser in the JVM.
+     * @param numberLengthLimit the number length limit, or 0 for no limit
+     * @throws IllegalArgumentException If the limit is negative.
+     * @see JSONTokener#setNumberLengthLimit(int)
+     */
+    public void setNumberLengthLimit(int numberLengthLimit) {
+        this.numberLengthLimit = checkLimit("number length", numberLengthLimit);
+    }
+
+    private static int checkLimit(String name, int limit) {
+        if (limit < 0) {
+            throw new IllegalArgumentException("The " + name + " limit can't be negative: " + limit);
+        }
+        return limit;
+    }
+
     /**
      * This helper method tries to read and decode input efficiently
      * into a result String.
@@ -191,7 +271,7 @@ public abstract class AbstractXMLInputFactory extends XMLInputFactory {
 
     public XMLStreamReader createXMLStreamReader(Reader reader) throws XMLStreamException {
         try {
-            return createXMLStreamReader(createNewJSONTokener(readAll(reader)));
+            return createXMLStreamReader(createLimitedJSONTokener(readAll(reader)));
         } catch (IOException e) {
             throw new XMLStreamException(e);
         }
