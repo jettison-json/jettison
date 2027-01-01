@@ -278,7 +278,13 @@ public class JSONObject implements Serializable {
             } else if (c != ':') {
                 throw x.syntaxError("Expected a ':' after a key");
             }
-            doPut(key, x.nextValue(), x.getThreshold(), true);
+            Object value = x.nextValue();
+            if (value != null && this.myHashMap.containsKey(key)) {
+                testValidity(value);
+                putRepeatedKey(key, value, x.getArrayLengthLimit());
+            } else {
+                doPut(key, value, x.getThreshold(), true);
+            }
 
             /*
              * Pairs are separated by ','. We will also tolerate ';'.
@@ -1128,17 +1134,7 @@ public class JSONObject implements Serializable {
                 	throw new JSONSequenceTooLargeException("Threshold has been exceeded");
                 }
             } else {
-            	JSONArray array = null;
-            	Object existingValue = this.myHashMap.get(key);
-            	if (existingValue instanceof JSONArray) {
-            		array = ((JSONArray)existingValue);
-            	} else {
-            		array = new JSONArray(Collections.singletonList(existingValue));
-            		this.myHashMap.put(key, array);
-            	}
-            	// Duplicate keys don't grow the map, so the object key threshold
-            	// doesn't apply; enforce the array length limit instead
-            	array.putWithinLimit(value);
+            	putRepeatedKey(key, value, JSONArray.ARRAY_LENGTH_LIMIT);
             }
         } else if (!writeNullAsString) {
         	this.myHashMap.put(key, null);
@@ -1146,6 +1142,23 @@ public class JSONObject implements Serializable {
         	remove(key);
         }
         return this;
+    }
+
+    /**
+     * Add a value for a key that already has one, by collecting the values in
+     * a JSONArray. Duplicate keys don't grow the map, so the object key
+     * threshold doesn't apply; enforce the array length limit instead.
+     */
+    private void putRepeatedKey(String key, Object value, int arrayLengthLimit) throws JSONException {
+        Object existingValue = this.myHashMap.get(key);
+        JSONArray array;
+        if (existingValue instanceof JSONArray) {
+            array = (JSONArray) existingValue;
+        } else {
+            array = new JSONArray().putWithinLimit(existingValue, arrayLengthLimit);
+            this.myHashMap.put(key, array);
+        }
+        array.putWithinLimit(value, arrayLengthLimit);
     }
 
 
