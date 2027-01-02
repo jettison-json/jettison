@@ -27,6 +27,7 @@ import org.codehaus.jettison.json.JSONArray;
 import org.codehaus.jettison.json.JSONException;
 import org.codehaus.jettison.json.JSONObject;
 import org.codehaus.jettison.util.FastStack;
+import org.codehaus.jettison.util.XMLChars;
 
 public class MappedXMLStreamReader extends AbstractXMLStreamReader {
     private FastStack nodes;
@@ -154,6 +155,8 @@ public class MappedXMLStreamReader extends AbstractXMLStreamReader {
         }
         if (event == START_ELEMENT) {
             checkNames();
+        } else if (event == CHARACTERS) {
+            XMLChars.check(currentValue, "text");
         }
         return event;
     }
@@ -430,6 +433,9 @@ public class MappedXMLStreamReader extends AbstractXMLStreamReader {
      */
     public String getElementText() throws XMLStreamException {
         if (!convention.isStandardGetElementText()) {
+            // check before the event is changed, so that a rejected call
+            // leaves the reader as it was
+            XMLChars.check(currentValue, "text");
             event = CHARACTERS;
             return currentValue;
         }

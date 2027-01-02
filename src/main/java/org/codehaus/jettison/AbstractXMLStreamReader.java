@@ -16,6 +16,7 @@
 package org.codehaus.jettison;
 
 import java.util.Iterator;
+import java.util.Map;
 import java.util.NoSuchElementException;
 
 import javax.xml.namespace.NamespaceContext;
@@ -26,6 +27,7 @@ import javax.xml.stream.XMLStreamReader;
 
 import org.codehaus.jettison.json.JSONException;
 import org.codehaus.jettison.json.JSONObject;
+import org.codehaus.jettison.util.XMLChars;
 import org.codehaus.jettison.util.XMLNames;
 
 public abstract class AbstractXMLStreamReader implements XMLStreamReader {
@@ -151,15 +153,17 @@ public abstract class AbstractXMLStreamReader implements XMLStreamReader {
     }
 
     /**
-     * Check the name, the attribute names and the namespace prefixes of the
-     * element the reader has reached. A consumer is given a name as it is,
-     * and a writer puts it into its output as it is, so a key holding the
-     * markup of a tag would become markup rather than name an element or an
-     * attribute. Only the names of an element that is reported are checked,
-     * as the readers also make a node for a key that stands for the text or
-     * the attributes of an element, whose name is never given out. The last
-     * element name checked is kept, so that the name an ArrayItemConvention
-     * gives again for the items of an array is only checked once.
+     * Check the name, the attribute names and values and the namespace
+     * declarations of the element the reader has reached. A consumer is given
+     * a name or a value as it is, and a writer puts it into its output as it
+     * is, so a key holding the markup of a tag would become markup rather
+     * than name an element or an attribute, and a character that XML cannot
+     * represent would leave the output unparseable. Only the names of an
+     * element that is reported are checked, as the readers also make a node
+     * for a key that stands for the text or the attributes of an element,
+     * whose name is never given out. The last element name checked is kept,
+     * so that the name an ArrayItemConvention gives again for the items of an
+     * array is only checked once.
      */
     protected void checkNames() throws XMLStreamException {
         QName name = node.getName();
@@ -167,11 +171,14 @@ public abstract class AbstractXMLStreamReader implements XMLStreamReader {
             XMLNames.checkName(name.getLocalPart());
             checkedName = name;
         }
-        for (Iterator<?> itr = node.getAttributes().keySet().iterator(); itr.hasNext();) {
-            XMLNames.checkName(((QName) itr.next()).getLocalPart());
+        for (Iterator<?> itr = node.getAttributes().entrySet().iterator(); itr.hasNext();) {
+            Map.Entry<?, ?> attribute = (Map.Entry<?, ?>) itr.next();
+            XMLNames.checkName(((QName) attribute.getKey()).getLocalPart());
+            XMLChars.check((String) attribute.getValue(), "attribute value");
         }
         for (int i = 0; i < node.getNamespaceCount(); i++) {
             XMLNames.checkPrefix(node.getNamespacePrefix(i));
+            XMLChars.check(node.getNamespaceURI(i), "namespace URI");
         }
     }
 

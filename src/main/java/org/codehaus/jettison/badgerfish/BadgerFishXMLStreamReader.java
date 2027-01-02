@@ -24,6 +24,7 @@ import org.codehaus.jettison.json.JSONArray;
 import org.codehaus.jettison.json.JSONException;
 import org.codehaus.jettison.json.JSONObject;
 import org.codehaus.jettison.util.FastStack;
+import org.codehaus.jettison.util.XMLChars;
 
 public class BadgerFishXMLStreamReader extends AbstractXMLStreamReader {
     private static final BadgerFishConvention CONVENTION = new BadgerFishConvention();
@@ -87,6 +88,8 @@ public class BadgerFishXMLStreamReader extends AbstractXMLStreamReader {
 
         if (event == START_ELEMENT) {
             checkNames();
+        } else if (event == CHARACTERS) {
+            XMLChars.check(currentText, "text");
         }
         return event;
     }
